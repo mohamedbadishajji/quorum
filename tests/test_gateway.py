@@ -12,6 +12,7 @@ from core.schemas import (
     AnalyseClient,
     Echeance,
     Etape,
+    ModePaiement,
     Objection,
     Recommandation,
     Regle,
@@ -290,6 +291,20 @@ def test_resultat_incoherent_refuse(conn, p, demander, faux):
     payment.executer("consommer_autorisation", autorisation_id=autorisation_id, demande=demande)
     with pytest.raises(OperationInvalide):
         payment.executer("enregistrer_resultat", resultat=faux)
+    assert compter(conn, "echeances") == 0
+
+
+@pytest.mark.parametrize("mode,montants", [
+    (ModePaiement.COMPTANT, (300_000, 300_000, 300_000)),  # contournerait la validation humaine
+    (ModePaiement.TROIS_FOIS, (900_000,)),
+])  # fmt: skip
+def test_echeances_conformes_au_mode_demande(conn, p, demander, mode, montants):
+    demande = demander(mode=mode)
+    autorisation_id = p.pour(Agent.SECURITY).executer("creer_autorisation", demande_id="d1")
+    payment = p.pour(Agent.PAYMENT)
+    payment.executer("consommer_autorisation", autorisation_id=autorisation_id, demande=demande)
+    with pytest.raises(OperationInvalide):
+        payment.executer("enregistrer_resultat", resultat=resultat(montants=montants))
     assert compter(conn, "echeances") == 0
 
 

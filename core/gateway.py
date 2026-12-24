@@ -29,6 +29,7 @@ from core.schemas import (
     Etape,
     Formation,
     Message,
+    ModePaiement,
     Objection,
     Recommandation,
     Regle,
@@ -309,11 +310,15 @@ class Passerelle:
         ) is None:  # fmt: skip
             raise OperationInvalide("aucune autorisation de Security pour cette demande")
 
-        total_attendu = 0 if resultat.statut == StatutPaiement.REFUSE else paiement["montant"]
+        total = paiement["montant"]
+        nombre = config.NB_ECHEANCES if paiement["mode_paiement"] == ModePaiement.TROIS_FOIS else 1
+        if resultat.statut == StatutPaiement.REFUSE:
+            total = nombre = 0
         if (
             resultat.statut not in STATUTS_FINAUX
             or resultat.montant != paiement["montant"]
-            or sum(e.montant for e in resultat.echeances) != total_attendu
+            or len(resultat.echeances) != nombre
+            or sum(e.montant for e in resultat.echeances) != total
         ):
             raise OperationInvalide("résultat incohérent avec la demande")
 
