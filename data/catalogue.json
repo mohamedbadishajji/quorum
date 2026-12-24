@@ -1,0 +1,5 @@
+[
+  {"code": "IA-101", "titre": "Initiation à l'IA", "prix": 290000},
+  {"code": "ML-201", "titre": "Machine Learning pratique", "prix": 690000},
+  {"code": "AGT-301", "titre": "Créer des agents IA", "prix": 900000}
+]

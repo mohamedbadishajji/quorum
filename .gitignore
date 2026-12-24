@@ -1,0 +1,8 @@
+# Secrets : ne jamais versionner
+.env
+
+# Environnement et fichiers générés
+.venv/
+data/*.db*
+__pycache__/
+.pytest_cache/

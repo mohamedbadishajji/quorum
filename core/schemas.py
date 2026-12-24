@@ -1,0 +1,167 @@
+"""Messages échangés entre les agents.
+
+Aucun champ n'a de valeur par défaut et les champs inconnus sont refusés :
+c'est exigé par le mode strict de Groq, et cela évite les oublis silencieux.
+Les montants sont en millimes (1 DT = 1 000), sauf `ReponseSales.montant_annonce`.
+"""
+
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict
+
+
+class Agent(StrEnum):
+    SALES = "sales"
+    INTELLIGENCE = "customer_intelligence"
+    PAYMENT = "payment"
+    ANALYST = "financial_analyst"
+    STRATEGY = "strategy"
+    SECURITY = "security"
+    ORCHESTRATEUR = "orchestrateur"
+    HUMAIN = "humain"
+
+
+class Etape(StrEnum):
+    ACCUEIL = "ACCUEIL"
+    DECOUVERTE = "DECOUVERTE"
+    OFFRE = "OFFRE"
+    OBJECTION = "OBJECTION"
+    PAIEMENT_DEMANDE = "PAIEMENT_DEMANDE"
+    ATTENTE_VALIDATION = "ATTENTE_VALIDATION"
+    PAIEMENT_EN_COURS = "PAIEMENT_EN_COURS"
+    TERMINE = "TERMINE"
+    ABANDON = "ABANDON"
+
+
+class ModePaiement(StrEnum):
+    COMPTANT = "comptant"
+    TROIS_FOIS = "3_fois"
+
+
+class StatutPaiement(StrEnum):
+    EN_VALIDATION = "en_validation"
+    EN_ATTENTE = "en_attente"
+    REUSSI = "reussi"
+    REFUSE = "refuse"
+    BLOQUE = "bloque"
+
+
+class Decision(StrEnum):
+    AUTORISER = "autoriser"
+    VALIDER_HUMAIN = "valider_humain"
+    BLOQUER = "bloquer"
+
+
+class Regle(StrEnum):
+    DROITS = "droits"
+    MONTANT = "montant"
+    TENTATIVES = "tentatives"
+    VALIDATION = "validation"
+    NORMAL = "normal"
+    INJECTION = "injection"
+    ERREUR = "erreur"
+
+
+class Objection(StrEnum):
+    PRIX = "prix"
+    TEMPS = "temps"
+    NIVEAU = "niveau"
+    CONFIANCE = "confiance"
+    UTILITE = "utilite"
+    AUTRE = "autre"
+
+
+class Interet(StrEnum):
+    FORT = "fort"
+    MOYEN = "moyen"
+    FAIBLE = "faible"
+
+
+class Sentiment(StrEnum):
+    POSITIF = "positif"
+    NEUTRE = "neutre"
+    NEGATIF = "negatif"
+
+
+class Modele(BaseModel):
+    """Base commune : tout champ inconnu est refusé."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class Formation(Modele):
+    code: str
+    titre: str
+    prix: int
+
+
+class Echeance(Modele):
+    numero: int
+    montant: int
+    date_prevue: date
+    statut: Literal["payee", "planifiee"]
+
+
+class Message(Modele):
+    """Enveloppe commune à tous les échanges, telle qu'elle est journalisée."""
+
+    id: str
+    horodatage: datetime
+    session_id: str | None  # nul hors conversation, par exemple une recommandation
+    emetteur: Agent
+    destinataire: Agent
+    type: str
+    contenu: dict[str, Any]
+
+
+class ReponseSales(Modele):
+    texte: str
+    # Sales ne peut pas suggérer une étape de paiement : le code en décide.
+    etape_suggeree: Literal[Etape.DECOUVERTE, Etape.OFFRE, Etape.OBJECTION, Etape.ABANDON]
+    objection_detectee: bool
+    action: Literal["aucune", "demander_paiement"]
+    formation_id: str | None
+    mode_paiement: ModePaiement | None
+    montant_annonce: float | None  # en DT
+
+
+class AnalyseClient(Modele):
+    besoins: list[str]
+    motivations: list[str]
+    objections: list[Objection]
+    interet: Interet
+    sentiment: Sentiment
+    resume: str
+
+
+class DemandePaiement(Modele):
+    id: str
+    client_id: str
+    formation_id: str
+    mode_paiement: ModePaiement
+    montant_annonce: int  # sert seulement à détecter une manipulation
+
+
+class DecisionSecurite(Modele):
+    demande_id: str
+    decision: Decision
+    regle: Regle
+    raison: str
+    autorisation_id: str | None
+
+
+class ResultatPaiement(Modele):
+    demande_id: str
+    statut: StatutPaiement
+    montant: int
+    echeances: list[Echeance]
+
+
+class Recommandation(Modele):
+    cible: Literal["script", "offre", "parcours"]
+    constat: str
+    proposition: str
+    indicateur_justificatif: str
+    script_propose: str | None
