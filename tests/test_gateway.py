@@ -368,6 +368,29 @@ def test_refus_humain(conn, p, demander):
         security.executer("creer_autorisation", demande_id="d1")
 
 
+def test_validation_impossible_apres_l_autorisation(conn, p, demander):
+    """Sinon, le paiement passerait sans attendre la réponse de l'humain."""
+    demander()
+    security = p.pour(Agent.SECURITY)
+    security.executer("creer_autorisation", demande_id="d1")
+    with pytest.raises(OperationInvalide):
+        security.executer("creer_validation", type="paiement", element_id="d1")
+    security.executer("bloquer_demande", demande_id="d1")  # le veto reste possible
+    assert statut_paiement(conn) == "bloque"
+
+
+@pytest.mark.parametrize("accepte", [True, False])
+def test_decision_humaine_ne_change_pas_une_demande_bloquee(conn, p, demander, accepte):
+    demander()
+    security = p.pour(Agent.SECURITY)
+    validation_id = security.executer("creer_validation", type="paiement", element_id="d1")
+    security.executer("bloquer_demande", demande_id="d1")
+    p.pour(Agent.HUMAIN).executer(
+        "trancher_validation", validation_id=validation_id, accepte=accepte
+    )
+    assert statut_paiement(conn) == "bloque"
+
+
 def test_deuxieme_clic_sans_effet(conn, p, demander):
     demander()
     validation_id = p.pour(Agent.SECURITY).executer(

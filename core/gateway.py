@@ -259,6 +259,8 @@ class Passerelle:
     def _creer_validation(self, type: str, element_id: str) -> str:
         if type == "paiement":
             self._paiement_a_decider(element_id)
+            if self._ligne("SELECT 1 FROM autorisations WHERE demande_id = ?", element_id):
+                raise OperationInvalide("demande déjà autorisée : elle peut seulement être bloquée")
         elif self._ligne(
             "SELECT 1 FROM recommandations"
             " WHERE id = ? AND statut = 'proposee' AND script_propose IS NOT NULL",
@@ -397,7 +399,7 @@ class Passerelle:
         element_id = validation["element_id"]
         if validation["type"] == "script":
             self._trancher_script(element_id, accepte)
-        elif not accepte:
+        elif not accepte and self._paiement(element_id)["statut"] == StatutPaiement.EN_VALIDATION:
             self._changer_statut(element_id, StatutPaiement.REFUSE)
         return {"type": validation["type"], "element_id": element_id}
 
