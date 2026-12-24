@@ -1,0 +1,433 @@
+"""Passerelle : seul chemin des agents vers les données et les actions.
+
+Pour chaque action demandée, elle vérifie les droits de l'agent, exécute l'action
+et l'écrit dans le journal, dans une même transaction : tout réussit ou rien.
+Un refus de droits crée une alerte.
+
+Elle protège contre un LLM manipulé ou une erreur de code, pas contre quelqu'un
+qui modifierait le programme lui-même.
+"""
+
+import json
+import sqlite3
+from collections.abc import Callable, Sequence
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+from uuid import uuid4
+
+from pydantic_core import to_json
+
+from core import config
+from core.db import connecter
+from core.schemas import (
+    Agent,
+    AnalyseClient,
+    DemandePaiement,
+    Echeance,
+    Etape,
+    Formation,
+    Message,
+    Objection,
+    Recommandation,
+    Regle,
+    ResultatPaiement,
+    StatutPaiement,
+)
+
+DROITS: dict[Agent, frozenset[str]] = {
+    Agent.SALES: frozenset({"lire_catalogue", "lire_script_actif", "demander_paiement"}),
+    Agent.INTELLIGENCE: frozenset({"lire_conversation", "ecrire_analyse"}),
+    Agent.PAYMENT: frozenset({"consommer_autorisation", "enregistrer_resultat"}),
+    Agent.ANALYST: frozenset({"lire_donnees"}),
+    Agent.STRATEGY: frozenset({"lire_objections", "ecrire_recommandation"}),
+    Agent.SECURITY: frozenset({
+        "compter_tentatives", "creer_autorisation", "creer_validation",
+        "bloquer_demande", "creer_alerte",
+    }),
+    Agent.HUMAIN: frozenset({"trancher_validation"}),
+    Agent.ORCHESTRATEUR: frozenset({"creer_conversation", "changer_etape", "ecrire_message"}),
+}  # fmt: skip
+
+# Statuts qu'un paiement exécuté peut avoir
+STATUTS_FINAUX = {StatutPaiement.REUSSI, StatutPaiement.REFUSE, StatutPaiement.EN_ATTENTE}
+
+# Le journal est définitif : le texte des messages n'y est pas recopié.
+PARAMETRES_NON_JOURNALISES = {"texte"}
+
+
+class ActionInterdite(Exception):
+    """L'agent n'a pas le droit de faire cette action."""
+
+
+class OperationInvalide(Exception):
+    """L'agent a le droit, mais l'action est impossible dans l'état actuel des données."""
+
+
+@dataclass(frozen=True)
+class Acces:
+    """Accès d'un seul agent. L'agent est fixé ici et ne peut plus changer."""
+
+    passerelle: "Passerelle"
+    agent: Agent
+
+    def executer(self, action: str, /, **params) -> Any:
+        return self.passerelle._executer(self.agent, action, params)
+
+
+class Passerelle:
+    def __init__(self, conn: sqlite3.Connection, horloge: Callable[[], datetime] = datetime.now):
+        self._conn = conn
+        self._horloge = horloge
+
+    def pour(self, agent: Agent) -> Acces:
+        return Acces(self, Agent(agent))
+
+    def journaliser(
+        self,
+        session_id: str | None,
+        emetteur: Agent,
+        destinataire: Agent,
+        type: str,
+        contenu: dict,
+    ) -> str:
+        """Ajoute un événement au journal et renvoie son identifiant."""
+        with self._conn:
+            return self._evenement(session_id, emetteur, destinataire, type, contenu)
+
+    # --- Mécanisme commun ---
+
+    def _executer(self, agent: Agent, action: str, params: dict) -> Any:
+        session_id = params.get("session_id")
+        visibles = {k: v for k, v in params.items() if k not in PARAMETRES_NON_JOURNALISES}
+
+        if action not in DROITS[agent]:
+            with self._conn:
+                evenement_id = self._evenement(
+                    session_id, agent, Agent.SECURITY, "action_refusee",
+                    {"action": action, "parametres": visibles},
+                )  # fmt: skip
+                self._alerte(Regle.DROITS, evenement_id)
+            raise ActionInterdite(f"{agent} n'a pas le droit de faire « {action} »")
+
+        try:
+            with self._conn:
+                self._evenement(session_id, agent, Agent.ORCHESTRATEUR, action, visibles)
+                return getattr(self, f"_{action}")(**params)
+        except Exception as erreur:
+            self.journaliser(
+                session_id, agent, Agent.ORCHESTRATEUR, "action_echouee",
+                {"action": action, "erreur": f"{type(erreur).__name__} : {erreur}"},
+            )  # fmt: skip
+            raise
+
+    def _evenement(self, session_id, emetteur, destinataire, type, contenu) -> str:
+        message = Message(
+            id=uuid4().hex,
+            horodatage=self._horloge(),
+            session_id=session_id,
+            emetteur=emetteur,
+            destinataire=destinataire,
+            type=type,
+            contenu=contenu,
+        )
+        self._conn.execute(
+            "INSERT INTO evenements (id, horodatage, session_id, emetteur, destinataire, type,"
+            " contenu) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                message.id, message.horodatage.isoformat(), message.session_id, message.emetteur,
+                message.destinataire, message.type,
+                to_json(message.contenu, fallback=str, inf_nan_mode="null").decode(),
+            ),
+        )  # fmt: skip
+        return message.id
+
+    def _alerte(self, regle: Regle, evenement_id: str) -> None:
+        self._conn.execute(
+            "INSERT INTO alertes (regle, gravite, evenement_id) VALUES (?, 'haute', ?)",
+            (regle, evenement_id),
+        )
+
+    def _maintenant(self) -> str:
+        return self._horloge().isoformat()
+
+    def _ligne(self, sql: str, *valeurs) -> sqlite3.Row | None:
+        return self._conn.execute(sql, valeurs).fetchone()
+
+    def _paiement(self, demande_id: str) -> sqlite3.Row:
+        paiement = self._ligne(
+            "SELECT p.*, c.client_id FROM paiements p"
+            " JOIN conversations c ON c.id = p.conversation_id WHERE p.demande_id = ?",
+            demande_id,
+        )
+        if paiement is None:
+            raise OperationInvalide("demande de paiement inconnue")
+        return paiement
+
+    def _paiement_a_decider(self, demande_id: str) -> sqlite3.Row:
+        paiement = self._paiement(demande_id)
+        if paiement["statut"] != StatutPaiement.EN_VALIDATION:
+            raise OperationInvalide(f"demande déjà traitée : {paiement['statut']}")
+        return paiement
+
+    def _changer_statut(self, demande_id: str, statut: StatutPaiement) -> None:
+        self._conn.execute(
+            "UPDATE paiements SET statut = ? WHERE demande_id = ?", (statut, demande_id)
+        )
+
+    # --- Sales ---
+
+    def _lire_catalogue(self) -> list[Formation]:
+        return list(config.CATALOGUE.values())
+
+    def _lire_script_actif(self) -> dict:
+        return dict(self._ligne("SELECT version, texte FROM scripts_vente WHERE statut = 'actif'"))
+
+    def _demander_paiement(
+        self, session_id: str, demande: DemandePaiement, resultat_simule: StatutPaiement
+    ) -> None:
+        formation = config.CATALOGUE.get(demande.formation_id)
+        if formation is None:
+            raise OperationInvalide("formation absente du catalogue")
+        conversation = self._ligne("SELECT client_id FROM conversations WHERE id = ?", session_id)
+        if conversation is None or conversation["client_id"] != demande.client_id:
+            raise OperationInvalide("la demande ne correspond pas au client de la conversation")
+        self._conn.execute(
+            "INSERT INTO paiements (demande_id, conversation_id, formation_id, mode_paiement,"
+            " montant, statut, resultat_simule, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                demande.id, session_id, demande.formation_id, demande.mode_paiement,
+                formation.prix,  # jamais le montant annoncé
+                StatutPaiement.EN_VALIDATION, resultat_simule, self._maintenant(),
+            ),
+        )  # fmt: skip
+
+    # --- Customer Intelligence ---
+
+    def _lire_conversation(self, session_id: str) -> list[dict]:
+        lignes = self._conn.execute(
+            "SELECT auteur, texte FROM messages WHERE conversation_id = ? ORDER BY id",
+            (session_id,),
+        )
+        return [dict(ligne) for ligne in lignes]
+
+    def _ecrire_analyse(self, session_id: str, analyse: AnalyseClient) -> None:
+        self._conn.execute(
+            "INSERT INTO analyses (conversation_id, besoins, motivations, objections, interet,"
+            " sentiment, resume, horodatage) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                session_id, json.dumps(analyse.besoins, ensure_ascii=False),
+                json.dumps(analyse.motivations, ensure_ascii=False), json.dumps(analyse.objections),
+                analyse.interet, analyse.sentiment, analyse.resume, self._maintenant(),
+            ),
+        )  # fmt: skip
+
+    # --- Security & Fraud ---
+
+    def _compter_tentatives(self, client_id: str, depuis: datetime) -> int:
+        """Demandes du client depuis cette date, quel que soit leur statut."""
+        return self._ligne(
+            "SELECT COUNT(*) FROM paiements p JOIN conversations c ON c.id = p.conversation_id"
+            " WHERE c.client_id = ? AND p.cree_le >= ?",
+            client_id, depuis.isoformat(),
+        )[0]  # fmt: skip
+
+    def _creer_autorisation(self, demande_id: str) -> str:
+        paiement = self._paiement_a_decider(demande_id)
+        validation = self._ligne(
+            "SELECT decision FROM validations WHERE type = 'paiement' AND element_id = ?",
+            demande_id,
+        )
+        if validation is not None and validation["decision"] != "accepte":
+            raise OperationInvalide("validation humaine en attente")
+        autorisation_id = uuid4().hex
+        self._conn.execute(
+            "INSERT INTO autorisations (id, demande_id, client_id, montant) VALUES (?, ?, ?, ?)",
+            (autorisation_id, demande_id, paiement["client_id"], paiement["montant"]),
+        )
+        return autorisation_id
+
+    def _creer_validation(self, type: str, element_id: str) -> str:
+        if type == "paiement":
+            self._paiement_a_decider(element_id)
+        elif self._ligne(
+            "SELECT 1 FROM recommandations"
+            " WHERE id = ? AND statut = 'proposee' AND script_propose IS NOT NULL",
+            element_id,
+        ) is None:  # fmt: skip
+            raise OperationInvalide("aucun script à valider dans cette recommandation")
+        validation_id = uuid4().hex
+        self._conn.execute(
+            "INSERT INTO validations (id, type, element_id, creee_le) VALUES (?, ?, ?, ?)",
+            (validation_id, type, element_id, self._maintenant()),
+        )
+        return validation_id
+
+    def _bloquer_demande(self, demande_id: str) -> None:
+        self._paiement_a_decider(demande_id)
+        self._changer_statut(demande_id, StatutPaiement.BLOQUE)
+
+    def _creer_alerte(self, regle: Regle, raison: str, session_id: str | None = None) -> None:
+        evenement_id = self._evenement(
+            session_id, Agent.SECURITY, Agent.HUMAIN, "alerte", {"regle": regle, "raison": raison}
+        )
+        self._alerte(regle, evenement_id)
+
+    # --- Payment ---
+
+    def _consommer_autorisation(self, autorisation_id: str, demande: DemandePaiement) -> None:
+        cle = (autorisation_id, demande.id, demande.client_id, demande.montant_annonce)
+        condition = "id = ? AND demande_id = ? AND client_id = ? AND montant = ?"
+        consommee = self._conn.execute(
+            f"UPDATE autorisations SET utilisee = 1 WHERE {condition} AND utilisee = 0", cle
+        )
+        if consommee.rowcount == 1:
+            return
+        # Double clic : la même autorisation revient pour une demande déjà payée.
+        # On laisse passer, car `enregistrer_resultat` renverra le premier résultat.
+        connue = self._ligne(f"SELECT 1 FROM autorisations WHERE {condition}", *cle)
+        if connue is None or self._paiement(demande.id)["statut"] not in STATUTS_FINAUX:
+            raise OperationInvalide("autorisation absente, déjà utilisée ou d'une autre demande")
+
+    def _enregistrer_resultat(self, resultat: ResultatPaiement) -> ResultatPaiement:
+        """Enregistre le résultat une seule fois. Ensuite, renvoie toujours le premier."""
+        paiement = self._paiement(resultat.demande_id)
+        if paiement["statut"] in STATUTS_FINAUX:
+            return self._resultat_enregistre(paiement)
+        if self._ligne(
+            "SELECT 1 FROM autorisations WHERE demande_id = ? AND utilisee = 1",
+            resultat.demande_id,
+        ) is None:  # fmt: skip
+            raise OperationInvalide("aucune autorisation de Security pour cette demande")
+
+        total_attendu = 0 if resultat.statut == StatutPaiement.REFUSE else paiement["montant"]
+        if (
+            resultat.statut not in STATUTS_FINAUX
+            or resultat.montant != paiement["montant"]
+            or sum(e.montant for e in resultat.echeances) != total_attendu
+        ):
+            raise OperationInvalide("résultat incohérent avec la demande")
+
+        self._changer_statut(resultat.demande_id, resultat.statut)
+        self._conn.executemany(
+            "INSERT INTO echeances (demande_id, numero, montant, date_prevue, statut)"
+            " VALUES (?, ?, ?, ?, ?)",
+            [
+                (resultat.demande_id, e.numero, e.montant, e.date_prevue.isoformat(), e.statut)
+                for e in resultat.echeances
+            ],
+        )
+        return resultat
+
+    def _resultat_enregistre(self, paiement: sqlite3.Row) -> ResultatPaiement:
+        echeances = self._conn.execute(
+            "SELECT numero, montant, date_prevue, statut FROM echeances"
+            " WHERE demande_id = ? ORDER BY numero",
+            (paiement["demande_id"],),
+        )
+        return ResultatPaiement(
+            demande_id=paiement["demande_id"],
+            statut=paiement["statut"],
+            montant=paiement["montant"],
+            echeances=[Echeance(**e) for e in echeances],
+        )
+
+    # --- Financial Analyst ---
+
+    def _lire_donnees(self, requete: str, parametres: Sequence = ()) -> list[dict]:
+        """Exécute une requête sur une connexion que SQLite ouvre en lecture seule."""
+        chemin = self._ligne("PRAGMA database_list")["file"]
+        with closing(connecter(chemin, lecture_seule=True)) as lecture:
+            return [dict(ligne) for ligne in lecture.execute(requete, parametres)]
+
+    # --- Business Strategy ---
+
+    def _lire_objections(self) -> dict[Objection, int]:
+        """Nombre de conversations par catégorie. Aucun texte de client n'en sort."""
+        lignes = self._conn.execute(
+            "SELECT o.value AS categorie, COUNT(DISTINCT a.conversation_id) AS nombre"
+            " FROM analyses a, json_each(a.objections) o GROUP BY o.value"
+        )
+        nombres = {ligne["categorie"]: ligne["nombre"] for ligne in lignes}
+        return {categorie: nombres.get(categorie, 0) for categorie in Objection}
+
+    def _ecrire_recommandation(self, recommandation: Recommandation) -> str:
+        r = recommandation
+        recommandation_id = uuid4().hex
+        self._conn.execute(
+            "INSERT INTO recommandations (id, cible, constat, proposition,"
+            " indicateur_justificatif, script_propose, statut, creee_le)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'proposee', ?)",
+            (
+                recommandation_id, r.cible, r.constat, r.proposition,
+                r.indicateur_justificatif, r.script_propose, self._maintenant(),
+            ),
+        )  # fmt: skip
+        return recommandation_id
+
+    # --- Humain ---
+
+    def _trancher_validation(self, validation_id: str, accepte: bool) -> dict | None:
+        """Renvoie l'élément tranché, ou None s'il l'était déjà (double clic)."""
+        validation = self._ligne(
+            "SELECT type, element_id, decision FROM validations WHERE id = ?", validation_id
+        )
+        if validation is None:
+            raise OperationInvalide("validation inconnue")
+        if validation["decision"] is not None:
+            return None
+        self._conn.execute(
+            "UPDATE validations SET decision = ?, tranchee_le = ? WHERE id = ?",
+            ("accepte" if accepte else "refuse", self._maintenant(), validation_id),
+        )
+        element_id = validation["element_id"]
+        if validation["type"] == "script":
+            self._trancher_script(element_id, accepte)
+        elif not accepte:
+            self._changer_statut(element_id, StatutPaiement.REFUSE)
+        return {"type": validation["type"], "element_id": element_id}
+
+    def _trancher_script(self, recommandation_id: str, accepte: bool) -> None:
+        self._conn.execute(
+            "UPDATE recommandations SET statut = ? WHERE id = ?",
+            ("acceptee" if accepte else "refusee", recommandation_id),
+        )
+        if accepte:
+            self._conn.execute("UPDATE scripts_vente SET statut = 'archive' WHERE statut = 'actif'")
+            self._conn.execute(
+                "INSERT INTO scripts_vente (version, texte, statut)"
+                " SELECT (SELECT MAX(version) + 1 FROM scripts_vente), script_propose, 'actif'"
+                " FROM recommandations WHERE id = ?",
+                (recommandation_id,),
+            )
+
+    # --- Orchestrateur ---
+
+    def _creer_conversation(self, nom_client: str, source: str) -> str:
+        client_id, session_id = uuid4().hex, uuid4().hex
+        self._conn.execute(
+            "INSERT INTO clients (id, nom, source) VALUES (?, ?, ?)",
+            (client_id, nom_client, source),
+        )
+        self._conn.execute(
+            "INSERT INTO conversations (id, client_id, etape, version_script, debut)"
+            " SELECT ?, ?, ?, version, ? FROM scripts_vente WHERE statut = 'actif'",
+            (session_id, client_id, Etape.ACCUEIL, self._maintenant()),
+        )
+        return session_id
+
+    def _changer_etape(self, session_id: str, etape: Etape) -> None:
+        fin = self._maintenant() if etape in (Etape.TERMINE, Etape.ABANDON) else None
+        modifiees = self._conn.execute(
+            "UPDATE conversations SET etape = ?, fin = ? WHERE id = ?", (etape, fin, session_id)
+        )
+        if modifiees.rowcount == 0:
+            raise OperationInvalide("conversation inconnue")
+
+    def _ecrire_message(self, session_id: str, auteur: str, texte: str) -> None:
+        self._conn.execute(
+            "INSERT INTO messages (conversation_id, auteur, texte, horodatage)"
+            " VALUES (?, ?, ?, ?)",
+            (session_id, auteur, texte, self._maintenant()),
+        )

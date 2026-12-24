@@ -16,6 +16,13 @@ from core.db import connecter, initialiser
 MAINTENANT = datetime(2027, 1, 15, 10, 0)
 
 
+def compter(conn, table: str, **filtres) -> int:
+    """Nombre de lignes d'une table, avec des filtres d'égalité."""
+    condition = " AND ".join(f"{colonne} = ?" for colonne in filtres) or "1"
+    sql = f"SELECT COUNT(*) FROM {table} WHERE {condition}"
+    return conn.execute(sql, tuple(filtres.values())).fetchone()[0]
+
+
 @pytest.fixture
 def chemin_db(tmp_path):
     """Fichier d'une base temporaire déjà initialisée."""

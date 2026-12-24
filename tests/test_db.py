@@ -3,15 +3,11 @@ from contextlib import closing
 
 import pytest
 
-from conftest import MAINTENANT
+from conftest import MAINTENANT, compter
 from core import config
 from core.db import connecter, initialiser, recreer
 
 QUAND = MAINTENANT.isoformat()
-
-
-def nombre(conn, table: str) -> int:
-    return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
 
 def ajouter_evenement(conn, id="e1", type="test", verbe="INSERT"):
@@ -94,11 +90,11 @@ def test_recreer_vide_la_base_meme_ouverte_ailleurs(chemin_db, conn):
     ajouter_evenement(conn)
     conn.commit()
     with closing(connecter(chemin_db)) as autre_page:
-        assert nombre(autre_page, "paiements") == 1
+        assert compter(autre_page, "paiements") == 1
         recreer(conn)
         for table in ("clients", "conversations", "paiements", "evenements"):
-            assert nombre(autre_page, table) == 0
-        assert nombre(autre_page, "scripts_vente") == 1
+            assert compter(autre_page, table) == 0
+        assert compter(autre_page, "scripts_vente") == 1
 
 
 def test_recreer_garde_les_protections(conn):
@@ -115,7 +111,7 @@ def test_recreer_garde_les_protections(conn):
 
 def test_lecture_seule(chemin_db):
     with closing(connecter(chemin_db, lecture_seule=True)) as lecture:
-        assert nombre(lecture, "scripts_vente") == 1
+        assert compter(lecture, "scripts_vente") == 1
         with pytest.raises(sqlite3.OperationalError, match="readonly"):
             lecture.execute("DELETE FROM clients")
 

@@ -144,7 +144,7 @@ def test_lecture_seule(chemin_db):
 
 `demander_paiement` crée la ligne de `paiements` au statut `en_validation`. `lire_objections` renvoie des nombres par catégorie, jamais de texte client.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 @pytest.mark.parametrize("agent,action", [
@@ -161,8 +161,8 @@ def test_action_interdite(conn, agent, action):
 def test_action_autorisee_est_journalisee(conn): ...   # lire_catalogue par SALES : 3 formations, 1 événement
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Commit : `passerelle avec moindre privilège`
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Commit : `passerelle avec moindre privilège`
 
 ### Tâche 4 : Agent Security & Fraud
 
