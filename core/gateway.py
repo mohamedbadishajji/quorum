@@ -171,6 +171,13 @@ class Passerelle:
             raise OperationInvalide(f"demande déjà traitée : {paiement['statut']}")
         return paiement
 
+    def _paiement_non_bloque(self, demande_id: str) -> sqlite3.Row:
+        """Le veto reste possible jusqu'au dernier moment, même après une autorisation."""
+        paiement = self._paiement(demande_id)
+        if paiement["statut"] == StatutPaiement.BLOQUE:
+            raise OperationInvalide("demande bloquée par Security")
+        return paiement
+
     def _changer_statut(self, demande_id: str, statut: StatutPaiement) -> None:
         self._conn.execute(
             "UPDATE paiements SET statut = ? WHERE demande_id = ?", (statut, demande_id)
@@ -277,6 +284,7 @@ class Passerelle:
     # --- Payment ---
 
     def _consommer_autorisation(self, autorisation_id: str, demande: DemandePaiement) -> None:
+        paiement = self._paiement_non_bloque(demande.id)
         cle = (autorisation_id, demande.id, demande.client_id, demande.montant_annonce)
         condition = "id = ? AND demande_id = ? AND client_id = ? AND montant = ?"
         consommee = self._conn.execute(
@@ -287,12 +295,12 @@ class Passerelle:
         # Double clic : la même autorisation revient pour une demande déjà payée.
         # On laisse passer, car `enregistrer_resultat` renverra le premier résultat.
         connue = self._ligne(f"SELECT 1 FROM autorisations WHERE {condition}", *cle)
-        if connue is None or self._paiement(demande.id)["statut"] not in STATUTS_FINAUX:
+        if connue is None or paiement["statut"] not in STATUTS_FINAUX:
             raise OperationInvalide("autorisation absente, déjà utilisée ou d'une autre demande")
 
     def _enregistrer_resultat(self, resultat: ResultatPaiement) -> ResultatPaiement:
         """Enregistre le résultat une seule fois. Ensuite, renvoie toujours le premier."""
-        paiement = self._paiement(resultat.demande_id)
+        paiement = self._paiement_non_bloque(resultat.demande_id)
         if paiement["statut"] in STATUTS_FINAUX:
             return self._resultat_enregistre(paiement)
         if self._ligne(

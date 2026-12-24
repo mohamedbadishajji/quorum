@@ -350,6 +350,24 @@ def test_demande_bloquee_jamais_autorisee(conn, p, demander):
         security.executer("creer_autorisation", demande_id="d1")
 
 
+@pytest.mark.parametrize("bloquer_avant", ["consommer_autorisation", "enregistrer_resultat"])
+def test_blocage_apres_autorisation_arrete_le_paiement(conn, p, demander, bloquer_avant):
+    demande = demander()
+    security, payment = p.pour(Agent.SECURITY), p.pour(Agent.PAYMENT)
+    autorisation_id = security.executer("creer_autorisation", demande_id="d1")
+    etapes = {
+        "consommer_autorisation": {"autorisation_id": autorisation_id, "demande": demande},
+        "enregistrer_resultat": {"resultat": resultat()},
+    }
+    with pytest.raises(OperationInvalide, match="bloquée"):
+        for action, params in etapes.items():
+            if action == bloquer_avant:
+                security.executer("bloquer_demande", demande_id="d1")
+            payment.executer(action, **params)
+    assert statut_paiement(conn) == "bloque"
+    assert compter(conn, "echeances") == 0
+
+
 def test_paiement_deja_reussi_ne_peut_plus_etre_bloque(conn, p, demander):
     test_parcours_autorise(conn, p, demander)
     with pytest.raises(OperationInvalide):
