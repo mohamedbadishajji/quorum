@@ -10,59 +10,14 @@ from core.gateway import DROITS, ActionInterdite, OperationInvalide, Passerelle
 from core.schemas import (
     Agent,
     AnalyseClient,
-    DemandePaiement,
     Echeance,
     Etape,
-    ModePaiement,
     Objection,
     Recommandation,
     Regle,
     ResultatPaiement,
     StatutPaiement,
 )
-
-
-@pytest.fixture
-def p(conn):
-    return Passerelle(conn, horloge=lambda: MAINTENANT)
-
-
-@pytest.fixture
-def ouvrir(conn, p):
-    """Ouvre une conversation et renvoie (session_id, client_id)."""
-
-    def _ouvrir(nom="Client 1"):
-        session_id = p.pour(Agent.ORCHESTRATEUR).executer(
-            "creer_conversation", nom_client=nom, source="demo"
-        )
-        ligne = conn.execute("SELECT client_id FROM conversations WHERE id = ?", (session_id,))
-        return session_id, ligne.fetchone()["client_id"]
-
-    return _ouvrir
-
-
-@pytest.fixture
-def demander(p, ouvrir):
-    """Crée une demande de paiement, comme le fera Sales."""
-
-    def _demander(id="d1", formation="AGT-301", montant=900_000, conversation=None):
-        session_id, client_id = conversation or ouvrir()
-        demande = DemandePaiement(
-            id=id,
-            client_id=client_id,
-            formation_id=formation,
-            mode_paiement=ModePaiement.TROIS_FOIS,
-            montant_annonce=montant,
-        )
-        p.pour(Agent.SALES).executer(
-            "demander_paiement",
-            session_id=session_id,
-            demande=demande,
-            resultat_simule=StatutPaiement.REUSSI,
-        )
-        return demande
-
-    return _demander
 
 
 def resultat(demande_id="d1", montants=(300_000, 300_000, 300_000), **changements):

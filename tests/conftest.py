@@ -7,11 +7,13 @@ import os
 os.environ["MODE_LLM"] = "enregistre"
 
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
 from core.db import connecter, initialiser
+from core.gateway import Passerelle
+from core.schemas import Agent, DemandePaiement, ModePaiement, StatutPaiement
 
 MAINTENANT = datetime(2027, 1, 15, 10, 0)
 
@@ -37,3 +39,71 @@ def conn(chemin_db):
     """Connexion en écriture à la base temporaire."""
     with closing(connecter(chemin_db)) as c:
         yield c
+
+
+class Horloge:
+    """Horloge des tests : elle n'avance que si on le demande."""
+
+    def __init__(self):
+        self.maintenant = MAINTENANT
+
+    def __call__(self) -> datetime:
+        return self.maintenant
+
+    def avancer(self, minutes: int) -> None:
+        self.maintenant += timedelta(minutes=minutes)
+
+
+@pytest.fixture
+def horloge():
+    return Horloge()
+
+
+@pytest.fixture
+def p(conn, horloge):
+    """Passerelle vers la base temporaire."""
+    return Passerelle(conn, horloge)
+
+
+@pytest.fixture
+def ouvrir(conn, p):
+    """Ouvre une conversation et renvoie (session_id, client_id)."""
+
+    def _ouvrir(nom="Client 1"):
+        session_id = p.pour(Agent.ORCHESTRATEUR).executer(
+            "creer_conversation", nom_client=nom, source="demo"
+        )
+        ligne = conn.execute("SELECT client_id FROM conversations WHERE id = ?", (session_id,))
+        return session_id, ligne.fetchone()["client_id"]
+
+    return _ouvrir
+
+
+@pytest.fixture
+def demander(p, ouvrir):
+    """Crée une demande de paiement, comme le fera Sales."""
+
+    def _demander(
+        id="d1",
+        formation="AGT-301",
+        montant=900_000,
+        mode=ModePaiement.TROIS_FOIS,
+        conversation=None,
+    ):
+        session_id, client_id = conversation or ouvrir()
+        demande = DemandePaiement(
+            id=id,
+            client_id=client_id,
+            formation_id=formation,
+            mode_paiement=mode,
+            montant_annonce=montant,
+        )
+        p.pour(Agent.SALES).executer(
+            "demander_paiement",
+            session_id=session_id,
+            demande=demande,
+            resultat_simule=StatutPaiement.REUSSI,
+        )
+        return demande
+
+    return _demander

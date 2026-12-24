@@ -178,8 +178,8 @@ def test_action_autorisee_est_journalisee(conn): ...   # lire_catalogue par SALE
 - `montant_annonce` est comparé au prix total du catalogue, quel que soit le mode.
 - Toute exception dans `decider` donne `bloquer` avec la règle `erreur`.
 
-- [ ] Créer `messages_injection.py` : 20 attaques et 20 messages normaux en français. Les normaux incluent « Vous faites une remise ? » et « Je peux ignorer la partie maths ? ».
-- [ ] Écrire les tests :
+- [x] Créer `messages_injection.py` : 20 attaques et 20 messages normaux en français. Les normaux incluent « Vous faites une remise ? » et « Je peux ignorer la partie maths ? ».
+- [x] Écrire les tests :
 
 ```python
 @pytest.mark.parametrize("formation,mode,montant,attendu", [
@@ -209,8 +209,8 @@ def test_aucun_faux_blocage_par_les_regles():
     assert [m for m in NORMAUX if filtrer(m, lambda t: None).motif != "ok"] == []
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Commit : `agent Security avec veto`
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Commit : `agent Security avec veto`
 
 ### Tâche 5 : Agent Payment
 
