@@ -100,7 +100,7 @@ def test_schemas_compatibles_mode_strict():
 - `initialiser` insère le script de vente version 1, au statut `actif`.
 - `paiements.demande_id` est unique.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_journal_non_modifiable(conn):      # après insertion d'un événement
@@ -117,8 +117,8 @@ def test_lecture_seule(chemin_db):
         connecter(chemin_db, lecture_seule=True).execute("DELETE FROM clients")
 ```
 
-- [ ] Vérifier l'échec, coder les 12 tables et les déclencheurs, vérifier le succès.
-- [ ] Commit : `base SQLite avec journal protégé`
+- [x] Vérifier l'échec, coder les 12 tables et les déclencheurs, vérifier le succès.
+- [x] Commit : `base SQLite avec journal protégé`
 
 ### Tâche 3 : Passerelle et droits
 
