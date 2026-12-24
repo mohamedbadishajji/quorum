@@ -226,7 +226,7 @@ def test_aucun_faux_blocage_par_les_regles():
 - Si la demande a déjà un résultat, `executer` renvoie ce résultat sans rien créer.
 - L'autorisation doit correspondre à la demande, au client et au montant.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_echeances_exactes():
@@ -239,8 +239,8 @@ def test_autorisation_d_une_autre_demande(...): ...  # AutorisationInvalide
 def test_double_execution_un_seul_paiement(...): ... # 2 appels, même résultat, 3 échéances au total
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Commit : `agent Payment simulé` — **jalon A**
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Commit : `agent Payment simulé` — **jalon A**
 
 ### Tâche 6 : Données de test
 
