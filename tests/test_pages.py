@@ -367,6 +367,39 @@ def test_alerte_de_paiement_avec_le_nom_du_client(lire, modeles):
     assert alerte["Détail"] == "90 DT annoncés au lieu de 900 DT"
 
 
+@pytest.mark.parametrize("deja_ecrit", [False, True])
+def test_reponse_en_cours_sans_deuxieme_envoi(lire, deja_ecrit):
+    """Un vrai modèle met plusieurs secondes, et Streamlit relance la page à chaque clic."""
+    at = cliquer(ouvrir(CLIENT), "Envoyer")
+    chat, texte = at.session_state["chat"], SCENARIOS["client1"][1]
+    chat.en_cours = texte
+    if deja_ecrit:
+        Passerelle(lire).pour(Agent.ORCHESTRATEUR).executer(
+            "ecrire_message", session_id=chat.session_id, auteur="client", texte=texte
+        )
+    at.run()
+    assert not any(b.startswith("Envoyer") for b in boutons(at))
+    assert next(b for b in at.button if b.label == "Nouvelle conversation").disabled
+    assert at.chat_input[0].disabled
+    assert [t for _, t in fil(at)].count(texte) == 1
+    assert "prépare sa réponse" in tout(at)
+
+    chat.en_cours = None
+    at.run()
+    assert not at.chat_input[0].disabled
+
+
+def test_erreur_pendant_l_envoi_ne_bloque_pas_la_page(base, monkeypatch):
+    def echouer(*args):
+        raise RuntimeError("panne")
+
+    at = ouvrir(CLIENT)
+    monkeypatch.setattr(Orchestrateur, "recevoir", echouer)
+    next(b for b in at.button if b.label.startswith("Envoyer")).click().run()
+    assert at.exception
+    assert at.session_state["chat"].en_cours is None
+
+
 def test_page_rafraichie_ne_remplit_pas_le_journal(lire):
     """La page se recharge toutes les 2 secondes, et le journal ne s'efface jamais."""
     client1_en_attente()

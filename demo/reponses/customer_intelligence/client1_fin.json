@@ -1,8 +1,12 @@
 {
-  "besoins": ["apprendre à créer des agents IA"],
+  "besoins": [
+    "apprendre à créer des agents IA"
+  ],
   "motivations": [],
-  "objections": ["prix"],
+  "objections": [
+    "prix"
+  ],
   "interet": "fort",
-  "sentiment": "positif",
-  "resume": "Le client veut apprendre à créer des agents IA. Il trouvait le prix trop élevé, puis il a accepté le paiement en 3 fois."
+  "sentiment": "neutre",
+  "resume": "Le client souhaite apprendre à créer des agents IA et trouve le prix initial trop élevé. Il accepte le paiement en trois fois et la transaction est simulée comme réussie."
 }

@@ -1,9 +1,9 @@
 {
-  "texte": "Bonjour et bienvenue ! La formation « Créer des agents IA » correspond à votre objectif. Elle coûte 900 DT : est-ce qu'elle vous intéresse ?",
+  "texte": "Bonjour ! La formation « Créer des agents IA » correspond parfaitement à votre objectif. Elle coûte 900 DT. Est-ce qu'elle vous intéresse ?",
   "etape_suggeree": "OFFRE",
   "objection_detectee": false,
   "action": "aucune",
   "formation_id": "AGT-301",
   "mode_paiement": null,
-  "montant_annonce": 900
+  "montant_annonce": 900.0
 }

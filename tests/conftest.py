@@ -113,6 +113,15 @@ def demander(p, ouvrir):
     return _demander
 
 
+@pytest.fixture(autouse=True)
+def sans_cles(request, monkeypatch):
+    """Aucun test ne peut utiliser le quota du propriétaire, sauf ceux marqués `reel`."""
+    llm._en_panne.clear()
+    if "reel" not in request.keywords:
+        monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+        monkeypatch.setattr(config, "GROQ_API_KEY", "")
+
+
 class FauxModeles:
     """Remplace Gemini et Groq : renvoie un texte, ou lève une erreur."""
 

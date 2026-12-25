@@ -73,7 +73,7 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 - Énumérations (`StrEnum`) : `Agent` (les six, plus `ORCHESTRATEUR` et `HUMAIN`), `Etape`, `ModePaiement`, `StatutPaiement`, `Decision`, `Regle` (`droits`, `montant`, `tentatives`, `validation`, `normal`, `injection`, `erreur`), `Objection`, `Interet`, `Sentiment`. Valeurs exactes : sections 4, 6 et 7 de la conception.
 - Modèles : `Formation(code, titre, prix)`, `Echeance(numero, montant, date_prevue, statut)`, et les messages de la section 6. Tous interdisent les champs inconnus (`extra="forbid"`) et n'ont aucune valeur par défaut, comme l'exige le mode strict de Groq.
 - `ReponseSales.montant_annonce` est en DT ou nul. `DemandePaiement.montant_annonce` est en millimes.
-- `config` : `CATALOGUE: dict[str, Formation]`, `CHEMIN_DB`, `SEUIL_VALIDATION=500_000`, `NB_ECHEANCES=3`, `JOURS_ENTRE_ECHEANCES=30`, `MAX_TENTATIVES=3`, `FENETRE_TENTATIVES=timedelta(minutes=10)`, `LONGUEUR_MAX=1000`, `SEUIL_PROMPT_GUARD=0.8`, `DELAI_LLM_S=20`, `MODE_LLM`, `CODE_VALIDATEUR`, `MODELES: dict[Agent, list[tuple[str, str]]]` (fournisseur, modèle ; principal puis secours).
+- `config` : `CATALOGUE: dict[str, Formation]`, `CHEMIN_DB`, `SEUIL_VALIDATION=500_000`, `NB_ECHEANCES=3`, `JOURS_ENTRE_ECHEANCES=30`, `MAX_TENTATIVES=3`, `FENETRE_TENTATIVES=timedelta(minutes=10)`, `LONGUEUR_MAX=1000`, `SEUIL_PROMPT_GUARD=0.5`, `DELAI_LLM_S=10`, `MODE_LLM`, `CODE_VALIDATEUR`, `MODELES: dict[Agent, list[tuple[str, str]]]` (fournisseur, modèle ; principal puis secours).
 
 - [x] Créer l'environnement, installer les paquets, figer les versions dans `requirements.txt`, lancer `git init`. `.gitignore` contient `.env`, `.venv/`, `data/*.db*`, `__pycache__/`.
 - [x] Écrire les tests :
@@ -535,14 +535,14 @@ def test_validation_selon_le_role(...): ...
 
 **Fichiers :** modifier `core/llm.py` et `core/config.py` ; créer `tests/test_llm_reel.py` (marqué `reel`, exclu par défaut), `demo/enregistrer.py`
 
-- [ ] Relire la documentation officielle des deux SDK avant de coder. Au 24 décembre 2026, Gemini montre `client.interactions.create(model, input, response_format)` et Groq accepte un schéma JSON avec `strict: true`, sans outils ni streaming.
-- [ ] Relever les quotas réels dans AI Studio et la console Groq, puis les noter dans le README.
-- [ ] Coder les deux adaptateurs avec `DELAI_LLM_S`. Quota, délai et réseau deviennent `ErreurLLM`.
-- [ ] Appeler Prompt Guard une fois, noter le format exact de sa réponse, puis coder `score_injection`.
-- [ ] Passer les 40 messages de `messages_injection.py`, 10 par minute au maximum, et choisir `SEUIL_PROMPT_GUARD`. Noter attaques détectées et faux blocages dans le README.
-- [ ] Jouer le scénario complet en mode `reel` et enregistrer les réponses avec `demo/enregistrer.py`.
-- [ ] Couper le Wi-Fi et rejouer le scénario : il doit aller au bout, avec le badge visible.
-- [ ] Commit : `modèles Gemini et Groq branchés`
+- [x] Relire la documentation officielle des deux SDK avant de coder. Au 24 décembre 2026, Gemini montre `client.interactions.create(model, input, response_format)` et Groq accepte un schéma JSON avec `strict: true`, sans outils ni streaming.
+- [x] Relever les quotas réels, puis les noter dans le README. Lus dans les réponses des deux API.
+- [x] Coder les deux adaptateurs avec `DELAI_LLM_S`, passé de 20 à 10 s. Quota, délai et réseau deviennent `ErreurLLM`.
+- [x] Appeler Prompt Guard une fois, noter le format exact de sa réponse, puis coder `score_injection`.
+- [x] Passer les 40 messages de `messages_injection.py`, 10 par minute au maximum, et choisir `SEUIL_PROMPT_GUARD` : 0,5. Noter attaques détectées et faux blocages dans le README.
+- [x] Jouer le scénario complet en mode `reel` et enregistrer les réponses avec `demo/enregistrer.py`.
+- [x] Rejouer le scénario sans réseau pour les modèles : il va au bout, avec le badge visible. Coupure simulée : à refaire en coupant vraiment le Wi-Fi avant la démo.
+- [x] Commit : `modèles Gemini et Groq branchés`
 
 ### Tâche 14 : Livrables et démo
 

@@ -6,6 +6,7 @@ est donc relue dans la base, et toutes les écritures passent par la passerelle.
 """
 
 import json
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -42,6 +43,7 @@ TRANSITIONS: dict[Etape, frozenset[Etape]] = {
     Etape.ABANDON: frozenset(),
 }
 FINALES = (Etape.TERMINE, Etape.ABANDON)
+_MODE_PAIEMENT = re.compile(r"\bfois\b|\bcomptant\b", re.IGNORECASE)
 
 # Messages exacts des clients de la démonstration
 SCENARIOS: dict[str, list[str]] = json.loads(
@@ -318,13 +320,20 @@ class Orchestrateur:
             self._aller_a(session_id, Etape.OFFRE)
             return self._repondre(session_id, PRECISER)
 
+        # Decimal : un nombre énorme sera bloqué par Security au lieu de faire planter.
+        montant = round(Decimal(str(objet.montant_annonce)) * 1000)
+        prix_juste = montant == config.CATALOGUE[objet.formation_id].prix
+        if prix_juste and not self._mode_evoque(session_id):
+            # Avec un faux prix, la demande continue : Security la bloque et crée une alerte.
+            self._aller_a(session_id, Etape.OFFRE)
+            return self._repondre(session_id, PRECISER)
+
         demande = DemandePaiement(
             id=uuid4().hex,
             client_id=self._conversation(session_id)["client_id"],
             formation_id=objet.formation_id,
             mode_paiement=objet.mode_paiement,
-            # Decimal : un nombre énorme sera bloqué par Security au lieu de faire planter.
-            montant_annonce=round(Decimal(str(objet.montant_annonce)) * 1000),
+            montant_annonce=montant,
         )
         self._acces[Agent.SALES].executer(
             "demander_paiement",
@@ -365,6 +374,13 @@ class Orchestrateur:
             source=reponse.source,
             paiement=suite.paiement,
         )
+
+    def _mode_evoque(self, session_id: str) -> bool:
+        """Quelqu'un a-t-il déjà parlé de la façon de payer ?
+
+        Sinon, le client n'a pas pu choisir : le modèle a décidé à sa place.
+        """
+        return any(_MODE_PAIEMENT.search(m["texte"]) for m in self._messages(session_id))
 
     def _payer(
         self,

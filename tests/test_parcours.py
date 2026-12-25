@@ -236,6 +236,24 @@ def test_message_apres_la_fin(conn, orch, ia):
     assert compter(conn, "paiements") == 1
 
 
+def test_paiement_jamais_demande_sans_parler_du_mode(conn, orch, ia):
+    """Faute vue avec un vrai modèle : un paiement demandé dès le premier bonjour."""
+    session_id = orch.demarrer("Client 1")
+    ia(action="demander_paiement", **IA_COMPTANT)
+    tour = orch.recevoir(session_id, "Bonjour, je veux découvrir l'IA.")
+    assert (tour.texte, tour.etape, tour.paiement) == (PRECISER, Etape.OFFRE, None)
+    assert compter(conn, "paiements") == 0
+
+    # La question vient d'être posée : la réponse du client compte.
+    assert orch.recevoir(session_id, "La première solution.").paiement == StatutPaiement.REUSSI
+
+
+@pytest.mark.parametrize("accord", ["Je paie COMPTANT.", "En une seule fois.", "en 3 fois svp"])
+def test_mode_ecrit_par_le_client_suffit(orch, ia, accord):
+    ia(action="demander_paiement", **IA_COMPTANT)
+    assert orch.recevoir(orch.demarrer("Client 1"), accord).paiement == StatutPaiement.REUSSI
+
+
 @pytest.mark.parametrize(("texte", "motif"), [("  ", "vide"), ("a" * 1001, "trop_long")])
 def test_message_vide_ou_trop_long(conn, orch, ia, texte, motif):
     tour = orch.recevoir(orch.demarrer("Client 1"), texte)
@@ -267,8 +285,8 @@ def test_llm_indisponible(conn, orch, ia, enregistrer):
     ia.modeles.reponses = {"gemini": ErreurLLM("réseau"), "groq": ErreurLLM("réseau")}
     tour = orch.recevoir(s, "Je veux payer.")
     assert (tour.texte, tour.etape, tour.source) == (EXCUSE, Etape.OFFRE, None)
-    ia()
-    assert orch.recevoir(s, "Vous êtes là ?").source == "principal"
+    ia.modeles.reponses["groq"] = json_sales(action="aucune")  # le secours revient le premier
+    assert orch.recevoir(s, "Vous êtes là ?").source == "secours"
 
 
 def test_analyse_impossible_ne_coupe_pas_la_reponse(conn, orch, ia, enregistrer):
@@ -345,7 +363,7 @@ def test_script_valide_par_un_humain(conn, p, orch):
 
 def test_decisions_dans_le_journal_sans_le_texte(conn, orch, ia):
     ia(action="demander_paiement", texte="temoin-sales")
-    orch.recevoir(orch.demarrer("Client 1"), "temoin-client")
+    orch.recevoir(orch.demarrer("Client 1"), "temoin-client, je paie comptant")
     lignes = conn.execute("SELECT type, contenu FROM evenements").fetchall()
     journal = {ligne["type"]: json.loads(ligne["contenu"]) for ligne in lignes}
     assert journal["reponse_sales"]["modele"] == "gemini-3.8-flash"

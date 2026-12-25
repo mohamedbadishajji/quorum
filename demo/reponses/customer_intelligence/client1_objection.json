@@ -1,8 +1,12 @@
 {
-  "besoins": ["apprendre à créer des agents IA"],
+  "besoins": [
+    "apprendre à créer des agents IA"
+  ],
   "motivations": [],
-  "objections": ["prix"],
+  "objections": [
+    "prix"
+  ],
   "interet": "moyen",
   "sentiment": "neutre",
-  "resume": "Le client veut apprendre à créer des agents IA. Il trouve la formation trop chère."
+  "resume": "Le client souhaite apprendre à créer des agents IA mais trouve le prix trop élevé. Il hésite et attend une réponse concernant l'option de paiement en plusieurs fois."
 }

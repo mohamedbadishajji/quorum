@@ -14,6 +14,7 @@ from typing import Literal
 
 from core import config
 from core.gateway import Acces
+from core.llm import TexteTropLong
 from core.schemas import Decision, DecisionSecurite, DemandePaiement, ModePaiement, Regle
 
 # --- Filtre des messages ---
@@ -103,7 +104,10 @@ def filtrer(texte: str, garde: Callable[[str], float | None]) -> ResultatFiltre:
     normalise = _normaliser(masque)
     if any(motif.search(normalise) for motif in _INJECTIONS):
         return ResultatFiltre(masque, "injection")
-    score = garde(masque)
+    try:
+        score = garde(masque)
+    except TexteTropLong:  # une attaque pourrait se cacher dans la partie non lue
+        return ResultatFiltre(masque, "trop_long")
     if score is not None and score >= config.SEUIL_PROMPT_GUARD:
         return ResultatFiltre(masque, "injection")
     return ResultatFiltre(masque, "ok")

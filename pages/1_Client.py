@@ -23,6 +23,7 @@ CLIENTS = {
     "libre": ("Visiteur", "Conversation libre"),
 }
 HAUTEUR_CHAT = 380  # le fil défile seul ; `page.css` adapte sa hauteur à la fenêtre
+PREPARATION = "L'agent Sales prépare sa réponse…"
 RESULTATS = {
     StatutPaiement.REUSSI: "Réussi",
     StatutPaiement.REFUSE: "Refusé",
@@ -47,16 +48,20 @@ def message_suivant() -> str | None:
 
 def envoyer(texte: str) -> None:
     """Transmet le message. Aucune commande Streamlit ici : elle pourrait couper la suite."""
-    if chat.session_id is None:
-        chat.session_id = orchestrateur.demarrer(CLIENTS[scenario][0], scenario)
-    avant = messages[-1]["id"] if messages else 0
-    tour = orchestrateur.recevoir(chat.session_id, texte, resultat)
-    reponse = ui.lire_ligne(
-        "SELECT id FROM messages WHERE conversation_id = ? AND id > ? AND auteur = 'sales'"
-        " ORDER BY id",
-        chat.session_id, avant,
-    )  # fmt: skip
-    chat.tours[reponse["id"]] = tour
+    chat.en_cours = texte
+    try:
+        if chat.session_id is None:
+            chat.session_id = orchestrateur.demarrer(CLIENTS[scenario][0], scenario)
+        avant = messages[-1]["id"] if messages else 0
+        tour = orchestrateur.recevoir(chat.session_id, texte, resultat)
+        reponse = ui.lire_ligne(
+            "SELECT id FROM messages WHERE conversation_id = ? AND id > ? AND auteur = 'sales'"
+            " ORDER BY id",
+            chat.session_id, avant,
+        )  # fmt: skip
+        chat.tours[reponse["id"]] = tour
+    finally:
+        chat.en_cours = None
 
 
 def bulle(auteur: str, texte: str, source: str | None = None) -> None:
@@ -71,6 +76,13 @@ def attendre_la_decision() -> None:
     if lire_etape() != etape:
         st.rerun()
     st.caption(":material/hourglass_top: Cette page se met à jour toute seule.")
+
+
+@st.fragment(run_every=ui.RAFRAICHISSEMENT_S)
+def attendre_la_reponse() -> None:
+    if chat.en_cours is None:
+        st.rerun()
+    st.markdown(PREPARATION)
 
 
 def afficher_offre() -> None:
@@ -123,7 +135,10 @@ colonne_chat, colonne_offre = st.columns([2, 1], gap="medium")
 # --- État de la conversation ---
 
 orchestrateur = ui.orchestrateur()
-chat = st.session_state.setdefault("chat", SimpleNamespace(session_id=None, tours={}))
+chat = st.session_state.setdefault(
+    "chat", SimpleNamespace(session_id=None, tours={}, en_cours=None)
+)
+en_cours = chat.en_cours  # message envoyé, dont la réponse n'est pas encore prête
 conversation = ui.lire_ligne(
     "SELECT scenario, etape, version_script FROM conversations WHERE id = ?", chat.session_id
 )
@@ -151,7 +166,9 @@ with colonne_offre.popover(
     if conversation is not None:
         st.caption(f"Étape du parcours : {etape}")
         st.caption(f"Script de vente : version {conversation['version_script']}")
-        if st.button("Nouvelle conversation", icon=":material/add_comment:"):
+        if st.button(
+            "Nouvelle conversation", icon=":material/add_comment:", disabled=en_cours is not None
+        ):
             orchestrateur.terminer(chat.session_id)
             chat.session_id = None
             st.rerun()
@@ -166,26 +183,34 @@ with colonne_chat.container(key="panneau_chat"):
             if tour and tour.message:
                 bulle("client", tour.message)
             bulle(message["auteur"], message["texte"], tour and tour.source)
-        if not messages:
+        if en_cours is not None:
+            # Un clic relance la page sans attendre le modèle : rien d'autre ne peut partir.
+            if not messages or messages[-1]["auteur"] != "client":
+                bulle("client", en_cours)
+            with st.chat_message("assistant"):
+                attendre_la_reponse()
+        elif not messages:
             scenario_prevu = ", ou envoyez celui du scénario" if scenario in SCENARIOS else ""
             st.info(f"Écrivez votre premier message{scenario_prevu}.")
     if etape in REPONSES_ETAPE and etape not in FINALES:
         attendre_la_decision()
 
-    suivant = message_suivant()
+    suivant = None if en_cours is not None else message_suivant()
     # La clé change à chaque message : un double clic n'envoie pas aussi le suivant.
     clic = suivant and st.button(f"Envoyer : « {suivant} »", key=f"suivant_{len(messages)}")
     if etape in FINALES:
         invite = "Conversation terminée. Une nouvelle se lance dans les réglages."
     elif etape in REPONSES_ETAPE:
         invite = "Validation en cours…"
+    elif en_cours is not None:
+        invite = "Réponse en préparation…"
     else:
         invite = "Votre message"
     # Dans la carte, et pas en bas de l'écran : Streamlit ferait défiler toute la page.
     texte = st.chat_input(
         invite,
         max_chars=config.LONGUEUR_MAX,
-        disabled=etape in REPONSES_ETAPE,
+        disabled=etape in REPONSES_ETAPE or en_cours is not None,
         submit_mode="disable",
     )
 
@@ -198,6 +223,6 @@ if clic:
 if texte:
     with fil:
         bulle("client", texte)
-        with st.chat_message("assistant"), st.spinner("L'agent Sales prépare sa réponse…"):
+        with st.chat_message("assistant"), st.spinner(PREPARATION):
             envoyer(texte)
     st.rerun()

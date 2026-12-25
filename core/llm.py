@@ -5,9 +5,12 @@ Si rien ne marche, `ErreurLLM` : l'orchestrateur affiche alors un message d'excu
 """
 
 import logging
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Literal
+from functools import cache
+from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -21,6 +24,10 @@ class ErreurLLM(Exception):
     """Aucune réponse utilisable : quota, délai, réseau ou réponse invalide."""
 
 
+class TexteTropLong(ErreurLLM):
+    """Le modèle n'a pas pu lire le texte en entier."""
+
+
 @dataclass(frozen=True)
 class ReponseLLM:
     objet: BaseModel
@@ -28,15 +35,127 @@ class ReponseLLM:
     modele: str  # nom du modèle, ou de la réponse enregistrée
 
 
-def _pas_encore_branche(modele: str, systeme: str, messages: list[dict], schema: dict) -> str:
-    raise ErreurLLM("modèle pas encore branché")
+# --- Gemini et Groq ---
+# Les deux paquets sont longs à charger : ils le sont seulement au premier vrai appel.
+# Aucun nouvel essai automatique : le modèle de secours répond plus vite.
+
+
+@cache
+def _client_gemini() -> Any:
+    if not config.GEMINI_API_KEY:
+        raise ErreurLLM("GEMINI_API_KEY absente")
+    from google import genai
+    from google.genai.types import HttpOptions, HttpRetryOptions
+
+    options = HttpOptions(retry_options=HttpRetryOptions(attempts=1))
+    return genai.Client(api_key=config.GEMINI_API_KEY, http_options=options)
+
+
+@cache
+def _client_groq() -> Any:
+    if not config.GROQ_API_KEY:
+        raise ErreurLLM("GROQ_API_KEY absente")
+    from groq import Groq
+
+    return Groq(api_key=config.GROQ_API_KEY, max_retries=0)
+
+
+@contextmanager
+def _service_externe() -> Iterator[None]:
+    """Quota, délai, réseau ou clé refusée : tout devient `ErreurLLM`.
+
+    Le message d'origine n'est jamais recopié : il peut citer la clé ou le client.
+    """
+    try:
+        yield
+    except ErreurLLM:
+        raise
+    except Exception as erreur:
+        code = getattr(erreur, "status_code", None)
+        nom = type(erreur).__name__
+        corps = getattr(erreur, "body", None)
+        detail = corps.get("error") if isinstance(corps, dict) else None
+        if isinstance(detail, dict) and detail.get("code") == "context_length_exceeded":
+            raise TexteTropLong(nom) from None
+        raise ErreurLLM(f"{nom} {code}" if code else nom) from None
+
+
+TOURS_GEMINI = {"user": "user_input", "assistant": "model_output"}
+
+
+def _appeler_gemini(modele: str, systeme: str, messages: list[dict], schema: dict) -> str:
+    raisonnement = config.RAISONNEMENT[modele]  # un réglage oublié n'est pas une panne
+    with _service_externe():
+        client = _client_gemini()  # à garder : le paquet ferme un client que rien ne retient
+        reponse = client.interactions.create(
+            model=modele,
+            system_instruction=systeme,
+            input=[
+                {
+                    "type": TOURS_GEMINI[m["role"]],
+                    "content": [{"type": "text", "text": m["content"]}],
+                }
+                for m in messages
+            ],
+            response_format={"type": "text", "mime_type": "application/json", "schema": schema},
+            generation_config={"thinking_level": raisonnement},
+            store=False,  # sinon Google garde la conversation
+            timeout=config.DELAI_LLM_S,
+        )
+        if reponse.status != "completed" or not reponse.output_text:
+            raise ErreurLLM(f"réponse incomplète : {reponse.status}")
+        return reponse.output_text
+
+
+def _appeler_groq(modele: str, systeme: str, messages: list[dict], schema: dict) -> str:
+    raisonnement = config.RAISONNEMENT[modele]
+    with _service_externe():
+        reponse = _client_groq().chat.completions.create(
+            model=modele,
+            messages=[{"role": "system", "content": systeme}, *messages],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": "reponse", "strict": True, "schema": _pour_groq(schema)},
+            },
+            reasoning_effort=raisonnement,
+            temperature=0,  # à 1, le modèle de secours a demandé un paiement sans accord
+            timeout=config.DELAI_LLM_S,
+        )
+        choix = reponse.choices[0]
+        if choix.finish_reason != "stop" or not choix.message.content:
+            raise ErreurLLM(f"réponse incomplète : {choix.finish_reason}")
+        return choix.message.content
+
+
+def _pour_groq(schema: dict) -> dict:
+    """Réécrit « une valeur ou null » : Groq refuse un `anyOf` avec une liste de valeurs."""
+    definitions = schema.get("$defs", {})
+
+    def convertir(noeud: Any) -> Any:
+        if isinstance(noeud, list):
+            return [convertir(n) for n in noeud]
+        if not isinstance(noeud, dict):
+            return noeud
+        if "anyOf" not in noeud:
+            return {cle: convertir(valeur) for cle, valeur in noeud.items()}
+        (valeur,) = (choix for choix in noeud["anyOf"] if choix.get("type") != "null")
+        if "$ref" in valeur:
+            valeur = definitions[valeur["$ref"].removeprefix("#/$defs/")]
+        permis = {"enum": [*valeur["enum"], None]} if "enum" in valeur else {}
+        return valeur | permis | {"type": [valeur["type"], "null"]}
+
+    return convertir(schema)
 
 
 # (modèle, instructions, messages, schéma JSON) -> texte JSON, ou ErreurLLM
 ADAPTATEURS: dict[str, Callable[[str, str, list[dict], dict], str]] = {
-    "gemini": _pas_encore_branche,
-    "groq": _pas_encore_branche,
+    "gemini": _appeler_gemini,
+    "groq": _appeler_groq,
 }
+
+
+# Modèle principal en panne -> moment à partir duquel il est réessayé
+_en_panne: dict[str, float] = {}
 
 
 def generer(
@@ -58,8 +177,16 @@ def generer(
         schema_json = schema.model_json_schema()
         essais = zip(("principal", "secours"), config.MODELES[agent], strict=False)
         for source, (fournisseur, modele) in essais:
+            if time.monotonic() < _en_panne.get(modele, 0):
+                continue
             try:
                 texte = ADAPTATEURS[fournisseur](modele, systeme, messages, schema_json)
+            except ErreurLLM as erreur:
+                trace.warning("%s, %s : %s", agent, modele, erreur)
+                if source == "principal":  # sinon, chaque client attendrait le délai complet
+                    _en_panne[modele] = time.monotonic() + config.PAUSE_PANNE_S
+                continue
+            try:
                 objet = schema.model_validate_json(texte)
                 controler(objet)
                 return ReponseLLM(objet, source, modele)
@@ -86,11 +213,28 @@ def _lire_enregistrement(agent: Agent, schema: type[BaseModel], cles: list[str])
 
 
 def score_injection(texte: str) -> float | None:
-    """Score de Prompt Guard, de 0 à 1. None : service absent, seules les règles s'appliquent.
+    """Score de Prompt Guard, de 0 à 1. None : pas de score, seules les règles s'appliquent.
 
-    Prompt Guard sera branché à la tâche 13, en mode `reel` seulement.
+    Lève `TexteTropLong` au-delà de 512 tokens. Un message de 1 000 caractères en français
+    en contient bien moins, mais des émojis ou une écriture rare peuvent dépasser.
     """
-    return None
+    if config.MODE_LLM != "reel":
+        return None
+    ((_, modele),) = config.MODELES[Agent.SECURITY]
+    try:
+        with _service_externe():
+            reponse = _client_groq().chat.completions.create(
+                model=modele,
+                messages=[{"role": "user", "content": texte}],
+                timeout=config.DELAI_PROMPT_GUARD_S,
+            )
+            score = float(reponse.choices[0].message.content)  # un nombre écrit en texte
+    except TexteTropLong:
+        raise
+    except ErreurLLM as erreur:
+        trace.warning("%s, %s : %s", Agent.SECURITY, modele, erreur)
+        return None
+    return score if 0 <= score <= 1 else None
 
 
 def charger_prompt(nom: str) -> str:
