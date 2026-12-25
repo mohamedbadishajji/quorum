@@ -75,6 +75,14 @@ def _lire_enregistrement(agent: Agent, schema: type[BaseModel], cles: list[str])
     raise ErreurLLM(f"aucune réponse enregistrée pour {agent} : {', '.join(cles)}")
 
 
+def score_injection(texte: str) -> float | None:
+    """Score de Prompt Guard, de 0 à 1. None : service absent, seules les règles s'appliquent.
+
+    Prompt Guard sera branché à la tâche 13, en mode `reel` seulement.
+    """
+    return None
+
+
 def charger_prompt(nom: str) -> str:
     """Règles communes à tous les agents, puis celles de l'agent `nom`."""
     return "\n\n".join(

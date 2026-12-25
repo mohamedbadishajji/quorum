@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     client_id      TEXT NOT NULL REFERENCES clients (id),
     etape          TEXT NOT NULL CHECK (etape IN {_parmi(Etape)}),
     version_script INTEGER NOT NULL REFERENCES scripts_vente (version),
+    scenario       TEXT,  -- client de la démonstration, pour ses réponses préparées
     debut          TEXT NOT NULL,
     fin            TEXT
 ) STRICT;

@@ -425,16 +425,18 @@ class Passerelle:
 
     # --- Orchestrateur ---
 
-    def _creer_conversation(self, nom_client: str, source: str) -> str:
+    def _creer_conversation(
+        self, nom_client: str, source: str, scenario: str | None = None
+    ) -> str:
         client_id, session_id = uuid4().hex, uuid4().hex
         self._conn.execute(
             "INSERT INTO clients (id, nom, source) VALUES (?, ?, ?)",
             (client_id, nom_client, source),
         )
         self._conn.execute(
-            "INSERT INTO conversations (id, client_id, etape, version_script, debut)"
-            " SELECT ?, ?, ?, version, ? FROM scripts_vente WHERE statut = 'actif'",
-            (session_id, client_id, Etape.ACCUEIL, self._maintenant()),
+            "INSERT INTO conversations (id, client_id, etape, version_script, scenario, debut)"
+            " SELECT ?, ?, ?, version, ?, ? FROM scripts_vente WHERE statut = 'actif'",
+            (session_id, client_id, Etape.ACCUEIL, scenario, self._maintenant()),
         )
         return session_id
 

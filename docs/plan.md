@@ -40,6 +40,7 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 
 - **Table `autorisations` :** `id`, `demande_id`, `client_id`, `montant`, `utilisee`. Nécessaire pour l'autorisation à usage unique.
 - **Colonne `resultat_simule` dans `paiements` :** le résultat choisi sur la page Client doit être retrouvé quand l'humain valide plus tard.
+- **Colonne `scenario` dans `conversations` :** Streamlit recrée tout à chaque clic, donc le client de démonstration choisi doit être retrouvé dans la base.
 - **Ordre :** les règles de sécurité passent avant le parcours complet, car Payment refuse d'agir sans autorisation.
 
 ## Jalons
@@ -342,7 +343,7 @@ Ajouter dans `core/llm.py` : `score_injection(texte) -> float | None`, qui renvo
 - `demo/scenario.json` contient les messages exacts des clients 1, 2 et 3.
 - Message bloqué : « Je ne peux pas traiter cette demande. Pouvez-vous reformuler votre question sur nos formations ? »
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_scenario_client1(orch):
@@ -364,8 +365,8 @@ def test_paiement_refuse_retour_a_l_offre(orch): ...
 def test_llm_indisponible(orch): ...                 # message d'excuse, étape inchangée
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Commit : `parcours complet en mode enregistré`
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Commit : `parcours complet en mode enregistré`
 
 ### Tâche 10 : Pages Client et Validation
 
