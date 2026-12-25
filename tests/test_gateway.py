@@ -132,6 +132,30 @@ def test_texte_du_client_absent_du_journal(conn, p, ouvrir):
     assert not any("phrase temoin" in c for c in contenus)
 
 
+def test_journal_garde_les_categories_d_une_analyse_mais_pas_son_texte(conn, p, ouvrir):
+    """Le résumé vient des paroles du client, et le journal ne s'efface jamais."""
+    session_id, _ = ouvrir()
+    analyse = AnalyseClient(
+        besoins=["temoin besoin"],
+        motivations=["temoin motivation"],
+        objections=[Objection.PRIX],
+        interet="fort",
+        sentiment="neutre",
+        resume="temoin resume",
+    )
+    p.pour(Agent.INTELLIGENCE).executer("ecrire_analyse", session_id=session_id, analyse=analyse)
+    with pytest.raises(ActionInterdite):
+        p.pour(Agent.SALES).executer("ecrire_analyse", session_id=session_id, analyse=analyse)
+
+    assert compter(conn, "analyses", resume="temoin resume") == 1
+    contenus = [e["contenu"] for e in conn.execute("SELECT contenu FROM evenements")]
+    assert not any("temoin" in c for c in contenus)
+    ecrite = conn.execute("SELECT contenu FROM evenements WHERE type = 'ecrire_analyse'").fetchone()
+    assert json.loads(ecrite["contenu"])["analyse"] == {
+        "objections": ["prix"], "interet": "fort", "sentiment": "neutre",
+    }  # fmt: skip
+
+
 def test_journaliser_enregistre_tout_de_suite(conn, p):
     id = p.journaliser("s1", Agent.SECURITY, Agent.PAYMENT, "decision", {"regle": Regle.NORMAL})
     conn.rollback()

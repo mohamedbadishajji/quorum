@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
+from pydantic import BaseModel
 from pydantic_core import to_json
 
 from core import config
@@ -54,8 +55,9 @@ DROITS: dict[Agent, frozenset[str]] = {
 # Statuts qu'un paiement exécuté peut avoir
 STATUTS_FINAUX = {StatutPaiement.REUSSI, StatutPaiement.REFUSE, StatutPaiement.EN_ATTENTE}
 
-# Le journal est définitif : le texte des messages n'y est pas recopié.
-PARAMETRES_NON_JOURNALISES = {"texte"}
+# Le journal est définitif : ni le texte des messages, ni ce qu'une analyse
+# en résume, n'y sont recopiés.
+NON_JOURNALISES = {"texte", "besoins", "motivations", "resume"}
 
 
 class ActionInterdite(Exception):
@@ -101,7 +103,11 @@ class Passerelle:
 
     def _executer(self, agent: Agent, action: str, params: dict) -> Any:
         session_id = params.get("session_id")
-        visibles = {k: v for k, v in params.items() if k not in PARAMETRES_NON_JOURNALISES}
+        visibles = {
+            k: v.model_dump(exclude=NON_JOURNALISES) if isinstance(v, BaseModel) else v
+            for k, v in params.items()
+            if k not in NON_JOURNALISES
+        }
 
         if action not in DROITS[agent]:
             with self._conn:
