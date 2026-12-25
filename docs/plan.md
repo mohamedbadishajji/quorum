@@ -250,7 +250,7 @@ def test_double_execution_un_seul_paiement(...): ... # 2 appels, même résultat
 
 Les anomalies passent par les vraies fonctions `filtrer` et `decider`, pour que les alertes soient authentiques.
 
-- [ ] Écrire le test avec ces totaux exacts :
+- [x] Écrire le test avec ces totaux exacts :
 
 | Élément | Total |
 |---|---|
@@ -262,9 +262,9 @@ Les anomalies passent par les vraies fonctions `filtrer` et `decider`, pour que 
 
 Un même client fait 5 demandes en 10 minutes : 3 sont refusées par la banque simulée, puis 2 sont bloquées. Ces 3 refus font partie des 7.
 
-- [ ] Ajouter `test_deux_generations_identiques` : mêmes montants et mêmes dates avec la même graine.
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Commit : `données fictives reproductibles`
+- [x] Ajouter `test_deux_generations_identiques` : mêmes montants et mêmes dates avec la même graine.
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Commit : `données fictives reproductibles`
 
 ### Tâche 7 : Accès aux LLM, mode enregistré
 

@@ -1,21 +1,24 @@
 """Outils communs à tous les tests."""
 
 import os
+import shutil
 
 # Avant tout import du projet : un .env en mode "reel" ne doit jamais
 # provoquer de vrais appels aux modèles pendant les tests.
 os.environ["MODE_LLM"] = "enregistre"
 
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from core.db import connecter, initialiser
 from core.gateway import Passerelle
 from core.schemas import Agent, DemandePaiement, ModePaiement, StatutPaiement
+from data.seed import generer
 
 MAINTENANT = datetime(2027, 1, 15, 10, 0)
+FIN = date(2027, 1, 14)  # dernier jour des données de test
 
 
 def compter(conn, table: str, **filtres) -> int:
@@ -107,3 +110,21 @@ def demander(p, ouvrir):
         return demande
 
     return _demander
+
+
+@pytest.fixture(scope="session")
+def chemin_seed(tmp_path_factory):
+    """Base remplie une seule fois pour tous les tests : la génération est lente."""
+    chemin = tmp_path_factory.mktemp("seed") / "seed.db"
+    with closing(connecter(chemin)) as c:
+        initialiser(c)
+        generer(c, graine=42, fin=FIN)
+    return chemin
+
+
+@pytest.fixture
+def conn_seed(tmp_path, chemin_seed):
+    """Copie des données de test, que chaque test peut modifier sans gêner les autres."""
+    copie = shutil.copy(chemin_seed, tmp_path / "copie.db")
+    with closing(connecter(copie)) as c:
+        yield c
