@@ -20,7 +20,7 @@ La conversation est une liste JSON, dans l'ordre. Chaque message a un `auteur` (
   - `moyen` : il pose des questions ou hésite, mais reste ouvert ;
   - `faible` : il refuse, ou rien ne montre son intérêt.
 - `sentiment`, à la fin de la conversation : `positif`, `neutre` ou `negatif`, selon le ton du client. `neutre` si rien ne permet de juger.
-- `resume` : 2 phrases au maximum, sur ce que le client voulait et sur la fin de la conversation.
+- `resume` : 2 phrases au maximum, sur ce que le client voulait et sur la fin de la conversation. Si la conversation ne contient aucun message du client, écris seulement qu'il n'y a rien à analyser.
 
 N'écris dans aucun champ un nom, un téléphone, une adresse ou un numéro.
 

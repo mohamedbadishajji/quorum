@@ -160,6 +160,14 @@ def test_humain_refuse(conn, orch, ia):
     assert orch.recevoir(s, "Quelles autres formations avez-vous ?").source == "principal"
 
 
+def test_reponse_ecrite_avant_le_changement_d_etape(conn, orch, ia):
+    """La page Client s'arrête d'attendre dès que l'étape change : la réponse doit être là."""
+    s, tour = attendre_validation(orch, ia)
+    orch.trancher(tour.validation_id, accepte=False)
+    types = [e["type"] for e in conn.execute("SELECT type FROM evenements ORDER BY numero")]
+    assert types[-2:] == ["ecrire_message", "changer_etape"]
+
+
 def test_paiement_refuse_retour_a_l_offre(conn, orch, ia):
     ia(action="demander_paiement", **IA_COMPTANT)
     s = orch.demarrer("Client 1")

@@ -189,8 +189,9 @@ class Orchestrateur:
         ).fetchone()
         session_id = paiement["conversation_id"]
         if not accepte:
+            # Le message d'abord : la page Client cesse d'attendre dès que l'étape change.
+            self._ecrire(session_id, "sales", REFUS_HUMAIN)
             self._aller_a(session_id, Etape.OFFRE)
-            self._repondre(session_id, REFUS_HUMAIN)
             return
         demande = DemandePaiement(
             id=paiement["demande_id"],
