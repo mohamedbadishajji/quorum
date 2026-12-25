@@ -1,5 +1,6 @@
 """Pages Streamlit, jouées sans navigateur sur une base temporaire."""
 
+import json
 import shutil
 import tomllib
 from contextlib import closing
@@ -10,15 +11,17 @@ from streamlit.testing.v1 import AppTest
 from conftest import compter
 from core import config, ui
 from core.db import connecter, initialiser, recreer
+from core.gateway import DROITS, Passerelle
 from core.llm import ErreurLLM
 from core.orchestrator import MESSAGE_BLOQUE, REFUS_HUMAIN, SCENARIOS, Orchestrateur
-from core.schemas import StatutPaiement
+from core.schemas import Agent, StatutPaiement
 from test_schemas import json_sales
 
 CODE = "code-de-test-é"
 ACCUEIL = "app.py"
 CLIENT = "pages/1_Client.py"
 VALIDATION = "pages/2_Validation.py"
+DASHBOARD = "pages/3_Dashboard.py"
 
 
 @pytest.fixture(autouse=True)
@@ -91,7 +94,7 @@ def client1_en_attente() -> AppTest:
 
 
 @pytest.mark.parametrize("remplie", [False, True])
-@pytest.mark.parametrize("page", [ACCUEIL, CLIENT, VALIDATION])
+@pytest.mark.parametrize("page", [ACCUEIL, CLIENT, VALIDATION, DASHBOARD])
 def test_page_s_ouvre(page, remplie, base, chemin_seed):
     if remplie:
         shutil.copy(chemin_seed, base)
@@ -100,11 +103,11 @@ def test_page_s_ouvre(page, remplie, base, chemin_seed):
         ouvrir_validation()
 
 
-@pytest.mark.parametrize("page", [ACCUEIL, CLIENT, VALIDATION])
+@pytest.mark.parametrize("page", [ACCUEIL, CLIENT, VALIDATION, DASHBOARD])
 def test_menu_en_francais_sur_chaque_page(page):
     """Même ouverte directement par son adresse. Le menu automatique afficherait « app »."""
     assert [lien.label for lien in ouvrir(page).sidebar.page_link] == [
-        "Accueil", "Client", "Validation",
+        "Accueil", "Client", "Validation", "Dashboard",
     ]  # fmt: skip
     reglages = tomllib.loads((config.RACINE / ".streamlit" / "config.toml").read_text("utf-8"))
     assert reglages["client"]["showSidebarNavigation"] is False
@@ -372,3 +375,228 @@ def test_page_rafraichie_ne_remplit_pas_le_journal(lire):
 
 def test_chaque_statut_de_paiement_a_un_libelle():
     assert ui.STATUTS.keys() == set(StatutPaiement)
+
+
+# --- Dashboard ---
+
+
+@pytest.fixture
+def base_remplie(base, chemin_seed):
+    shutil.copy(chemin_seed, base)
+    return base
+
+
+def chiffres(at: AppTest) -> dict[str, str]:
+    return {m.label: m.value for m in at.metric}
+
+
+def scene(at: AppTest) -> dict:
+    """Données envoyées à la scène 3D."""
+    return json.loads(at.get("bidi_component")[0].proto.json)
+
+
+def graphiques(at: AppTest) -> list[dict]:
+    return [json.loads(g.proto.spec) for g in at.get("plotly_chart")]
+
+
+def vendre_au_client1(lire) -> None:
+    """Le client 1 paie pendant que le dashboard est ouvert."""
+    o = Orchestrateur(lire)
+    session_id = o.demarrer("Client 1", "client1")
+    for texte in SCENARIOS["client1"]:
+        o.recevoir(session_id, texte)
+    o.trancher(lire.execute("SELECT id FROM validations WHERE decision IS NULL").fetchone()[0], True)
+
+
+def test_dashboard_chiffres_exacts(base_remplie):
+    assert chiffres(ouvrir(DASHBOARD)) == {
+        "Revenu encaissé": "8\u202f596,666 DT",
+        "Revenu engagé": "12\u202f290 DT",
+        "Taux de conversion": "30 %",
+        "Conversations": "60",
+        "Clients intéressés": "38",
+        "Alertes de sécurité": "7",
+    }
+
+
+def test_dashboard_vide():
+    at = ouvrir(DASHBOARD)
+    assert chiffres(at) == {
+        "Revenu encaissé": "0 DT",
+        "Revenu engagé": "0 DT",
+        "Taux de conversion": "–",
+        "Conversations": "0",
+        "Clients intéressés": "0",
+        "Alertes de sécurité": "0",
+    }
+    assert not at.get("bidi_component") and not at.get("plotly_chart")
+    assert "Aucune conversation" in tout(at)
+
+
+def test_dashboard_dit_que_les_donnees_sont_simulees(base_remplie):
+    assert "simulées" in tout(ouvrir(DASHBOARD))
+
+
+def test_scene_recoit_seulement_des_nombres_et_des_agents(base_remplie, lire):
+    """Aucune parole ni aucun nom de client n'entre dans la scène."""
+    donnees = scene(ouvrir(DASHBOARD))
+    assert set(donnees) == {"jours", "agents", "liens"}
+    assert sum(j["engage"] for j in donnees["jours"]) == 12_290_000
+    assert {a["id"] for a in donnees["agents"]} == {str(a) for a in Agent}
+    texte = json.dumps(donnees, ensure_ascii=False)
+    for (nom,) in lire.execute("SELECT nom FROM clients"):
+        assert nom not in texte
+
+
+def test_scene_montre_les_vrais_echanges(base_remplie, lire):
+    donnees = scene(ouvrir(DASHBOARD))
+    actions = {a["id"]: a["actions"] for a in donnees["agents"]}
+    # Security écrit à deux destinataires : ses actions s'additionnent.
+    for agent in ("security", "payment"):
+        assert actions[agent] == compter(lire, "evenements", emetteur=agent) > 0
+    assert actions["strategy"] == 0, "Strategy n'a encore rien fait"
+    assert {"de": "security", "vers": "humain", "nombre": 7} in donnees["liens"]
+    assert all(lien["de"] != lien["vers"] for lien in donnees["liens"])
+
+
+def test_scene_limitee_aux_derniers_jours(base_remplie, lire):
+    """Une vieille conversation ne doit pas écraser le calendrier, mais elle reste comptée."""
+    with lire:
+        lire.execute(
+            "UPDATE conversations SET debut = '2026-06-01T10:00:00'"
+            " WHERE id = (SELECT id FROM conversations ORDER BY debut LIMIT 1)"
+        )
+    at = ouvrir(DASHBOARD)
+    jours = scene(at)["jours"]
+    assert (len(jours), jours[-1]["jour"]) == (35, "2027-01-14")
+    assert chiffres(at)["Conversations"] == "60"
+    assert "35 derniers jours" in tout(at)
+
+
+def test_scene_sans_internet_ni_html_fabrique():
+    """Le dashboard doit marcher hors ligne, et aucune donnée ne devient du HTML."""
+    code = "".join(
+        f.read_text("utf-8") for f in (config.RACINE / "core" / "scene").iterdir() if f.is_file()
+    )
+    assert "http" not in code
+    for interdit in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "fetch(", "@import"):
+        assert interdit not in code, interdit
+
+
+def test_tableau_des_jours(base_remplie):
+    """Les chiffres de la scène existent aussi en texte."""
+    jours = ouvrir(DASHBOARD).dataframe[0].value
+    assert list(jours.columns) == ["Jour", "Conversations", "Ventes", "Encaissé", "Engagé"]
+    assert jours["Ventes"].sum() == 18
+    assert jours["Jour"].iloc[0] == "14/01/2027", "le jour le plus récent en premier"
+
+
+def test_graphiques_du_dashboard(base_remplie):
+    objections, paiements, satisfaction, alertes = graphiques(ouvrir(DASHBOARD))
+    lus = dict(zip(objections["data"][0]["y"], objections["data"][0]["x"], strict=True))
+    assert lus == {
+        "Prix": 22, "Temps": 9, "Niveau": 6, "Confiance": 5, "Utilité": 3, "Autre": 2,
+    }  # fmt: skip
+    assert dict(zip(paiements["data"][0]["y"], paiements["data"][0]["x"], strict=True)) == {
+        "Réussi": 18, "Refusé": 7, "Bloqué par Security": 4, "En attente de confirmation": 2,
+        "En attente de validation": 0,
+    }  # fmt: skip
+    assert [(s["name"], s["x"]) for s in satisfaction["data"]] == [
+        ("Positif", [21]), ("Neutre", [21]), ("Négatif", [18]),
+    ]  # fmt: skip
+    assert dict(zip(alertes["data"][0]["y"], alertes["data"][0]["x"], strict=True)) == {
+        "Manipulation": 3, "Montant modifié": 2, "Trop de tentatives": 2,
+    }  # fmt: skip
+    for g in (objections, paiements, alertes):
+        assert g["layout"]["yaxis"]["automargin"], "sans marge, les noms des barres sont cachés"
+
+
+def test_dashboard_ouvert_ne_remplit_pas_le_journal(base_remplie, lire):
+    at = ouvrir(DASHBOARD)
+    apres_ouverture = compter(lire, "evenements")
+    for _ in range(3):
+        at.run()
+    assert compter(lire, "evenements") == apres_ouverture
+
+
+def test_message_sans_effet_sur_les_chiffres_ne_relance_pas_le_calcul(base_remplie, lire):
+    """La scène et le journal suivent, mais l'analyste ne relit pas la base pour rien."""
+    session_id = Orchestrateur(lire).demarrer("Client 1", "client1")
+    at = ouvrir(DASHBOARD)
+    lectures = compter(lire, "evenements", emetteur="financial_analyst")
+    Orchestrateur(lire).recevoir(session_id, SCENARIOS["client1"][0])
+    at.run()
+    assert compter(lire, "evenements", emetteur="financial_analyst") == lectures
+    sales = next(a for a in scene(at)["agents"] if a["id"] == "sales")
+    assert sales["actions"] == compter(lire, "evenements", emetteur="sales")
+    assert "Réponse de Sales" in set(at.dataframe[1].value["Action"])
+
+
+def test_changement_de_statut_seul_relance_le_calcul(base_remplie, lire):
+    """Un humain accepte : aucune ligne n'apparaît dans les tables lues, un statut change."""
+    o = Orchestrateur(lire)
+    session_id = o.demarrer("Client 1", "client1")
+    for texte in SCENARIOS["client1"]:
+        o.recevoir(session_id, texte)
+    at = ouvrir(DASHBOARD)
+    assert chiffres(at)["Revenu engagé"] == "12\u202f290 DT"
+    with lire:
+        lire.execute("UPDATE paiements SET statut = 'bloque' WHERE statut = 'en_validation'")
+    at.run()
+    paiements = graphiques(at)[1]["data"][0]
+    nombres = dict(zip(paiements["y"], paiements["x"], strict=True))
+    assert (nombres["Bloqué par Security"], nombres["En attente de validation"]) == (5, 0)
+
+
+def test_nouvelle_vente_visible(base_remplie, lire):
+    at = ouvrir(DASHBOARD)
+    vendre_au_client1(lire)
+    at.run()
+    assert not at.exception
+    assert chiffres(at)["Conversations"] == "61"
+    assert chiffres(at)["Revenu engagé"] == "13\u202f190 DT"
+    assert chiffres(at)["Revenu encaissé"] == "8\u202f896,666 DT"
+
+
+def test_base_recreee_pendant_que_le_dashboard_est_ouvert(base_remplie, lire):
+    at = ouvrir(DASHBOARD)
+    recreer(lire)
+    at.run()
+    assert not at.exception
+    assert chiffres(at)["Conversations"] == "0"
+
+
+def test_journal_filtre_par_agent_et_par_type(base_remplie):
+    at = ouvrir(DASHBOARD)
+    agent, type_ = at.selectbox
+    assert (agent.value, type_.value) == ("Tous", "Tous")
+    agent.set_value("Payment").run()
+    journal = at.dataframe[1].value
+    assert set(journal["Agent"]) == {"Payment"}
+    assert set(journal["Action"]) == {"Autorisation utilisée", "Résultat enregistré"}
+    at.selectbox[1].set_value("Résultat enregistré").run()
+    assert set(at.dataframe[1].value["Action"]) == {"Résultat enregistré"}
+    assert len(at.dataframe[1].value) == 27
+
+
+def test_journal_sans_resultat(base_remplie):
+    at = ouvrir(DASHBOARD)
+    at.selectbox[0].set_value("Payment").run()
+    at.selectbox[1].set_value("Alerte créée").run()
+    assert not at.exception
+    assert "Aucun événement" in tout(at)
+
+
+def test_evenement_sans_libelle_n_empeche_pas_le_dashboard(base_remplie, lire):
+    Passerelle(lire).journaliser(None, Agent.STRATEGY, Agent.HUMAIN, "type_nouveau", {})
+    at = ouvrir(DASHBOARD)
+    at.selectbox[1].set_value("type_nouveau").run()
+    assert not at.exception
+    assert list(at.dataframe[1].value["Agent"]) == ["Business Strategy"]
+
+
+def test_chaque_action_du_journal_a_un_libelle(lire, base_remplie):
+    actions = set().union(*DROITS.values())
+    actions |= {ligne[0] for ligne in lire.execute("SELECT DISTINCT type FROM evenements")}
+    assert actions <= set(ui.ACTIONS)
+    assert set(ui.AGENTS) == set(Agent)

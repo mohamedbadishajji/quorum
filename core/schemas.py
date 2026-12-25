@@ -165,3 +165,28 @@ class Recommandation(Modele):
     proposition: str
     indicateur_justificatif: str
     script_propose: str | None
+
+
+class Jour(Modele):
+    """Activité d'une journée. Une vente compte le jour où sa première échéance est payée."""
+
+    jour: date
+    conversations: int
+    ventes: int
+    encaisse: int
+    engage: int
+
+
+class Indicateurs(Modele):
+    """Chiffres du dashboard, calculés en SQL par Financial Analyst."""
+
+    interactions: int
+    interesses: int
+    taux_conversion: float | None  # vide s'il n'y a aucune conversation
+    objections: dict[Objection, int]
+    paiements: dict[StatutPaiement, int]
+    revenu_encaisse: int
+    revenu_engage: int
+    satisfaction: dict[Sentiment, int]
+    alertes: dict[Regle, int]
+    par_jour: list[Jour]  # tous les jours de la période, même sans activité

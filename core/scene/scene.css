@@ -1,0 +1,112 @@
+.scene {
+  --encre: #e8f4f1;
+  --encre-douce: #a3c2bb;
+  --trait: rgba(200, 235, 226, 0.18);
+  --plein: #10a894;
+  --controle: #d9822b;
+  --sortie: cubic-bezier(0.23, 1, 0.32, 1);
+  position: relative;
+  height: 560px;
+  overflow: hidden;
+  border-radius: 14px;
+  /* Un projecteur au-dessus de la scène, pas un décor : il éclaire le sol. */
+  background: radial-gradient(ellipse 70% 60% at 50% 48%, #17443c 0%, #0f2f2a 70%);
+  color: var(--encre);
+  font-family: var(--st-font, "Source Sans", sans-serif);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  /* Au doigt, un geste vertical fait toujours défiler la page. */
+  touch-action: pan-y;
+}
+canvas.tourne { cursor: grabbing; }
+
+.commandes,
+.pied {
+  position: absolute;
+  z-index: 1;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  pointer-events: none;
+}
+.commandes { top: 16px; justify-content: space-between; }
+.pied { bottom: 12px; min-height: 32px; }
+.commandes > *,
+.pied > button { pointer-events: auto; }
+
+.choix {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(6, 26, 22, 0.55);
+}
+
+button {
+  font: inherit;
+  color: var(--encre-douce);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease, transform 120ms var(--sortie);
+}
+button:active { transform: scale(0.97); }
+button[aria-pressed="true"] { color: #0b2622; background: var(--encre); font-weight: 600; }
+button.simple { background: rgba(6, 26, 22, 0.55); color: var(--encre); }
+@media (hover: hover) and (pointer: fine) {
+  button:not([aria-pressed="true"]):hover { color: var(--encre); background: rgba(232, 244, 241, 0.12); }
+}
+button:focus-visible,
+canvas:focus-visible { outline: 2px solid var(--encre); outline-offset: -3px; }
+
+[hidden] { display: none !important; }
+
+.legende { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
+.legende li { display: flex; align-items: center; gap: 7px; }
+.legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; background: var(--plein); }
+.legende li.verre::before { background: rgba(16, 168, 148, 0.3); box-shadow: inset 0 0 0 1px #7fd9cb; }
+.legende li.rond::before { border-radius: 50%; }
+.legende li.controle::before { border-radius: 50%; background: var(--controle); }
+.aide,
+.recentrer { margin: 0 0 0 auto; }
+.aide { color: var(--encre-douce); font-size: 14px; }
+
+.bulle {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: #f7fbfa;
+  color: #16302b;
+  box-shadow: 0 8px 24px rgba(2, 14, 12, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.bulle strong { display: block; font-size: 17px; font-weight: 600; }
+.bulle span { display: block; color: #48635d; font-size: 14px; }
+
+.lecture { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 720px) {
+  .scene { height: 460px; font-size: 14px; }
+  .aide { display: none; }
+  button { padding: 8px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
+  button:active { transform: none; }
+}

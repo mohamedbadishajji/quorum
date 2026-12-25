@@ -389,7 +389,7 @@ def test_llm_indisponible(orch): ...                 # message d'excuse, étape 
 
 **Produit :** `calculer(acces, version_script: int | None = None) -> Indicateurs`, avec les champs `interactions`, `interesses`, `taux_conversion` (`float | None`), `objections`, `paiements`, `revenu_encaisse`, `revenu_engage`, `satisfaction`, `alertes`, `par_jour`.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_indicateurs_du_jeu_de_donnees(conn_seed):
@@ -401,10 +401,10 @@ def test_trois_fois_encaisse_et_engage(...): ...   # 1 paiement de 900 DT : enca
 def test_base_vide(conn): ...                      # taux_conversion is None, revenus à 0
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Construire la page : indicateurs, graphiques Plotly (ventes par jour, objections, statuts), alertes par type, journal filtrable par agent et par type. « – » si une valeur est absente.
-- [ ] Ajouter la page à `tests/test_pages.py`.
-- [ ] Commit : `analyse financière et dashboard`
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Construire la page : indicateurs, graphiques Plotly (ventes par jour, objections, statuts), alertes par type, journal filtrable par agent et par type. « – » si une valeur est absente.
+- [x] Ajouter la page à `tests/test_pages.py`.
+- [x] Commit : `analyse financière et dashboard`
 
 ### Tâche 12 : Business Strategy et boucle d'amélioration
 

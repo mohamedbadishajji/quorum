@@ -9,13 +9,14 @@ import streamlit as st
 from core import config
 from core.db import connecter, initialiser
 from core.orchestrator import Orchestrateur
-from core.schemas import Regle, StatutPaiement
+from core.schemas import Agent, Objection, Regle, Sentiment, StatutPaiement
 
 RAFRAICHISSEMENT_S = 2
 MENU = (
     ("app.py", "Accueil", ":material/home:"),
     ("pages/1_Client.py", "Client", ":material/chat:"),
     ("pages/2_Validation.py", "Validation", ":material/verified_user:"),
+    ("pages/3_Dashboard.py", "Dashboard", ":material/monitoring:"),
 )
 
 # Statut : (libellé, couleur du badge)
@@ -34,6 +35,58 @@ REGLES = {
     Regle.NORMAL: "Paiement normal",
     Regle.INJECTION: "Manipulation",
     Regle.ERREUR: "Panne du contrôle",
+}
+AGENTS = {
+    Agent.SALES: "Sales",
+    Agent.INTELLIGENCE: "Customer Intelligence",
+    Agent.SECURITY: "Security & Fraud",
+    Agent.PAYMENT: "Payment",
+    Agent.ANALYST: "Financial Analyst",
+    Agent.STRATEGY: "Business Strategy",
+    Agent.HUMAIN: "Conseiller humain",
+    Agent.ORCHESTRATEUR: "Orchestrateur",
+}
+OBJECTIONS = {
+    Objection.PRIX: "Prix",
+    Objection.TEMPS: "Temps",
+    Objection.NIVEAU: "Niveau",
+    Objection.CONFIANCE: "Confiance",
+    Objection.UTILITE: "Utilité",
+    Objection.AUTRE: "Autre",
+}
+SENTIMENTS = {
+    Sentiment.POSITIF: "Positif",
+    Sentiment.NEUTRE: "Neutre",
+    Sentiment.NEGATIF: "Négatif",
+}
+# Type d'un événement du journal : libellé
+ACTIONS = {
+    "creer_conversation": "Conversation ouverte",
+    "changer_etape": "Étape changée",
+    "ecrire_message": "Message écrit",
+    "lire_catalogue": "Catalogue lu",
+    "lire_script_actif": "Script lu",
+    "lire_conversation": "Conversation lue",
+    "ecrire_analyse": "Analyse enregistrée",
+    "reponse_sales": "Réponse de Sales",
+    "demander_paiement": "Paiement demandé",
+    "compter_tentatives": "Tentatives comptées",
+    "decision": "Décision de Security",
+    "creer_autorisation": "Autorisation créée",
+    "creer_validation": "Validation humaine demandée",
+    "trancher_validation": "Décision humaine",
+    "bloquer_demande": "Demande bloquée",
+    "consommer_autorisation": "Autorisation utilisée",
+    "enregistrer_resultat": "Résultat enregistré",
+    "creer_alerte": "Alerte créée",
+    "alerte": "Alerte envoyée",
+    "lire_donnees": "Données lues",
+    "lire_objections": "Objections lues",
+    "ecrire_recommandation": "Recommandation écrite",
+    "action_refusee": "Action refusée",
+    "action_echouee": "Action échouée",
+    "transition_refusee": "Changement d'étape refusé",
+    "analyse_impossible": "Analyse impossible",
 }
 
 

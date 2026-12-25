@@ -1,0 +1,22 @@
+<section class="scene">
+  <div class="commandes">
+    <div class="choix" role="group" aria-label="Vue de la scène">
+      <button type="button" data-vue="jours" aria-pressed="true">Activité par jour</button>
+      <button type="button" data-vue="equipe" aria-pressed="false">Équipe d'agents</button>
+    </div>
+    <div class="choix mesures" role="group" aria-label="Mesure affichée">
+      <button type="button" data-mesure="revenu" aria-pressed="true">Revenu</button>
+      <button type="button" data-mesure="ventes" aria-pressed="false">Ventes</button>
+      <button type="button" data-mesure="conversations" aria-pressed="false">Conversations</button>
+    </div>
+    <button type="button" class="simple pause" hidden>Mettre en pause</button>
+  </div>
+  <canvas tabindex="0" role="img"></canvas>
+  <div class="bulle" hidden></div>
+  <div class="pied">
+    <ul class="legende"></ul>
+    <p class="aide">Glissez pour tourner, survolez pour lire un chiffre.</p>
+    <button type="button" class="simple recentrer" hidden>Recentrer la vue</button>
+  </div>
+  <p class="lecture" aria-live="polite"></p>
+</section>

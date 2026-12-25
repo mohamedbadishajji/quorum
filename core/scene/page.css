@@ -1,0 +1,28 @@
+/* La scène entière est visible sans défiler sur un écran d'ordinateur portable. */
+[data-testid="stMainBlockContainer"] { padding-top: 3.25rem; }
+
+/* Les chiffres basculent comme les volets d'un tableau d'affichage, au chargement
+   et quand leur valeur change. Deux noms identiques : changer de nom relance l'animation. */
+[class*="st-key-chiffre_"] { perspective: 600px; }
+[class*="st-key-chiffre_"] [data-testid="stMetricValue"] {
+  font-size: 1.75rem; /* un montant avec ses millimes tient en entier */
+  font-weight: 600;
+  transform-origin: 50% 0;
+  animation: volet_a 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+[class*="st-key-chiffre_"][class*="_impair"] [data-testid="stMetricValue"] { animation-name: volet_b; }
+@keyframes volet_a { from { opacity: 0; transform: rotateX(-88deg); } }
+@keyframes volet_b { from { opacity: 0; transform: rotateX(-88deg); } }
+
+/* Les barres des graphiques poussent depuis leur base. */
+[data-testid="stPlotlyChart"] .barlayer .point path {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: pousser 700ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes pousser { from { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="st-key-chiffre_"] [data-testid="stMetricValue"],
+  [data-testid="stPlotlyChart"] .barlayer .point path { animation: none; }
+}
