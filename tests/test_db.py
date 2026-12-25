@@ -97,6 +97,17 @@ def test_recreer_vide_la_base_meme_ouverte_ailleurs(chemin_db, conn):
         assert compter(autre_page, "scripts_vente") == 1
 
 
+def test_recreer_interrompu_garde_l_ancienne_base(conn, monkeypatch):
+    ajouter_conversation(conn)
+    ajouter_evenement(conn)
+    conn.commit()
+    monkeypatch.setattr("core.db.SCHEMA", "CREATE TABLE cassee (")
+    with pytest.raises(sqlite3.OperationalError):
+        recreer(conn)
+    assert compter(conn, "conversations") == compter(conn, "evenements") == 1
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+
 def test_recreer_garde_les_protections(conn):
     recreer(conn)
     ajouter_evenement(conn)

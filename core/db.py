@@ -170,20 +170,16 @@ def connecter(chemin: str | Path = CHEMIN_DB, lecture_seule: bool = False) -> sq
 
 def initialiser(conn: sqlite3.Connection) -> None:
     """Crée ce qui manque. Sans effet sur une base déjà prête."""
-    conn.executescript(SCHEMA)
-    with conn:
-        conn.execute(
-            "INSERT INTO scripts_vente (version, texte, statut)"
-            " SELECT 1, ?, 'actif' WHERE NOT EXISTS (SELECT 1 FROM scripts_vente)",
-            (SCRIPT_V1,),
-        )
+    _creer(conn)
 
 
 def recreer(conn: sqlite3.Connection) -> None:
     """Efface toutes les données, journal compris, et repart d'une base neuve.
 
     Les tables sont supprimées, pas le fichier : Windows le verrouille
-    quand Streamlit est ouvert.
+    quand Streamlit est ouvert. Tout se passe dans une seule transaction :
+    une erreur laisse l'ancienne base entière, et une page ouverte ailleurs
+    ne voit jamais une base sans tables.
     """
     conn.commit()  # le PRAGMA suivant est ignoré pendant une transaction
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -191,8 +187,16 @@ def recreer(conn: sqlite3.Connection) -> None:
         tables = conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
         ).fetchall()
-        for table in tables:
-            conn.execute(f'DROP TABLE "{table["name"]}"')
+        _creer(conn, "".join(f'DROP TABLE IF EXISTS "{table["name"]}";' for table in tables))
     finally:
         conn.execute("PRAGMA foreign_keys = ON")
-    initialiser(conn)
+
+
+def _creer(conn: sqlite3.Connection, suppressions: str = "") -> None:
+    with conn:
+        conn.executescript(f"BEGIN IMMEDIATE;{suppressions}{SCHEMA}")
+        conn.execute(
+            "INSERT INTO scripts_vente (version, texte, statut)"
+            " SELECT 1, ?, 'actif' WHERE NOT EXISTS (SELECT 1 FROM scripts_vente)",
+            (SCRIPT_V1,),
+        )
