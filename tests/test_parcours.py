@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from conftest import compter
+from conftest import QWEN, compter
 from core import llm
 from core.gateway import OperationInvalide
 from core.llm import ErreurLLM
@@ -35,7 +35,7 @@ def ia(modeles):
     modeles.reponses["groq"] = json.dumps(ANALYSE)
 
     def _ia(**reponse):
-        modeles.reponses["gemini"] = json_sales(**({"action": "aucune"} | reponse))
+        modeles.reponses[QWEN] = json_sales(**({"action": "aucune"} | reponse))
 
     _ia()
     _ia.modeles = modeles
@@ -285,7 +285,7 @@ def test_llm_indisponible(conn, orch, ia, enregistrer):
     ia.modeles.reponses = {"gemini": ErreurLLM("réseau"), "groq": ErreurLLM("réseau")}
     tour = orch.recevoir(s, "Je veux payer.")
     assert (tour.texte, tour.etape, tour.source) == (EXCUSE, Etape.OFFRE, None)
-    ia.modeles.reponses["groq"] = json_sales(action="aucune")  # le secours revient le premier
+    ia.modeles.reponses["gemini"] = json_sales(action="aucune")  # le secours revient le premier
     assert orch.recevoir(s, "Vous êtes là ?").source == "secours"
 
 
@@ -366,7 +366,7 @@ def test_decisions_dans_le_journal_sans_le_texte(conn, orch, ia):
     orch.recevoir(orch.demarrer("Client 1"), "temoin-client, je paie comptant")
     lignes = conn.execute("SELECT type, contenu FROM evenements").fetchall()
     journal = {ligne["type"]: json.loads(ligne["contenu"]) for ligne in lignes}
-    assert journal["reponse_sales"]["modele"] == "gemini-3.8-flash"
+    assert journal["reponse_sales"]["modele"] == QWEN
     assert journal["reponse_sales"]["source"] == "principal"
     assert journal["decision"]["decision"] == "valider_humain"
     assert not any("temoin" in ligne["contenu"] for ligne in lignes)

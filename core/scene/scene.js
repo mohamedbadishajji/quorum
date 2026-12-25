@@ -401,7 +401,7 @@ class Scene {
     if (this.vue === "equipe") {
       const veto = VETO.has(objet.id) ? ["Peut bloquer un paiement"] : [];
       const actions = objet.actions ? compter(objet.actions, "action") + " dans le journal" : "Aucune action pour l'instant";
-      return [objet.nom, actions, ...veto];
+      return [objet.nom, ...(objet.role ? [`Agent ${objet.role}`] : []), actions, ...veto];
     }
     const j = objet.donnees;
     const { lire, total } = MESURES[this.mesure];
@@ -423,7 +423,7 @@ class Scene {
     }));
     const record = this.record();
     this.canvas.setAttribute("aria-label", equipe
-      ? "Équipe d'agents. " + this.noeuds.map((n) => `${n.nom} : ${compter(n.actions, "action")}`).join(". ")
+      ? "Équipe d'agents. " + this.noeuds.map((n) => `${n.nom}${n.role && `, ${n.role}`} : ${compter(n.actions, "action")}`).join(". ")
       : `Activité sur ${compter(this.barres.length, "jour")}. Meilleur jour : ${dateLongue(record.jour)}, `
         + `${mesure.lire(mesure.total(record.donnees))}. Flèches gauche et droite pour lire chaque jour.`);
   }
@@ -748,7 +748,7 @@ class Scene {
     const etroit = this.l < ETROIT;
     const taille = etroit ? 13 : 15;
     ctx.font = `600 ${taille}px ${this.police}`;
-    const demi = ctx.measureText(n.nom).width / 2;
+    const demi = Math.max(ctx.measureText(n.nom).width, etroit ? 0 : ctx.measureText(n.role).width * 0.9) / 2;
     const ecart = Math.min((r + demi + 8) / Math.abs(ux), (r + 24) / Math.abs(uy));
     const dessous = centre || etroit;
     const tx = borner(dessous ? p.x : p.x + ux * ecart, demi + 8, this.l - demi - 8);
@@ -759,8 +759,12 @@ class Scene {
       ctx.roundRect(tx - demi - 10, ty - 20, demi * 2 + 20, 42, 8);
       ctx.fill();
     }
-    this.ecrire(n.nom, tx, ty - 8, { couleur: ENCRE, taille, gras: 600 });
-    this.ecrire(n.actions ? compter(n.actions, "action") : "aucune action", tx, ty + 10);
+    // Le rôle officiel tient à côté du nom seulement sur un grand écran. L'infobulle le donne toujours.
+    const actions = n.actions ? compter(n.actions, "action") : "aucune action";
+    const lignes = n.role && !etroit ? [n.role, actions] : [actions];
+    const haut = lignes.length > 1 && uy < 0 && !dessous ? ty - 18 : ty;
+    this.ecrire(n.nom, tx, haut - 8, { couleur: ENCRE, taille, gras: 600 });
+    lignes.forEach((texte, k) => this.ecrire(texte, tx, haut + 10 + 18 * k));
   }
 }
 

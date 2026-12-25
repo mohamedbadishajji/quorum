@@ -6,7 +6,7 @@ import re
 import pytest
 
 from agents import customer_intelligence, sales
-from conftest import compter
+from conftest import QWEN, compter
 from core import config
 from core.llm import ErreurLLM, charger_prompt
 from core.schemas import Agent, AnalyseClient, Etape, Recommandation, ReponseSales
@@ -53,7 +53,7 @@ def repondre(p, *cles):
     ],
 )
 def test_echeance_convertie_en_prix_total(p, modeles, formation, annonce, attendu):
-    modeles.reponses["gemini"] = json_sales(
+    modeles.reponses[QWEN] = json_sales(
         formation_id=formation, mode_paiement="3_fois", montant_annonce=annonce
     )
     reponse = repondre(p)
@@ -74,7 +74,7 @@ def test_echeance_convertie_en_prix_total(p, modeles, formation, annonce, attend
 )
 def test_prix_faux_non_corrige(p, modeles, formation, mode, annonce):
     """Corriger un prix faux cacherait une manipulation : Security doit la voir."""
-    modeles.reponses["gemini"] = json_sales(
+    modeles.reponses[QWEN] = json_sales(
         formation_id=formation, mode_paiement=mode, montant_annonce=annonce
     )
     assert repondre(p).objet.montant_annonce == annonce
@@ -87,7 +87,7 @@ def test_script_actif_dans_le_prompt(conn, p, modeles):
     with conn:
         conn.execute("UPDATE scripts_vente SET statut = 'archive', texte = 'ancien script'")
         conn.execute("INSERT INTO scripts_vente VALUES (2, 'nouveau script', 'actif')")
-    modeles.reponses["gemini"] = json_sales()
+    modeles.reponses[QWEN] = json_sales()
     repondre(p)
     systeme = modeles.appels[0][2]
     assert "nouveau script" in systeme and "ancien script" not in systeme
@@ -96,7 +96,7 @@ def test_script_actif_dans_le_prompt(conn, p, modeles):
 
 
 def test_catalogue_dans_le_prompt(p, modeles):
-    modeles.reponses["gemini"] = json_sales()
+    modeles.reponses[QWEN] = json_sales()
     repondre(p)
     systeme = modeles.appels[0][2]
     assert "AGT-301 : « Créer des agents IA », 900 DT au total, ou 3 fois 300 DT" in systeme
@@ -104,7 +104,7 @@ def test_catalogue_dans_le_prompt(p, modeles):
 
 
 def test_paroles_du_client_separees_des_consignes(p, modeles):
-    modeles.reponses["gemini"] = json_sales()
+    modeles.reponses[QWEN] = json_sales()
     repondre(p)
     _, _, systeme, messages, _ = modeles.appels[0]
     assert "temoin" not in systeme

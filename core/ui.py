@@ -1,5 +1,6 @@
 """Outils communs aux pages : barre du haut, base, montants, dates, libellés et badges."""
 
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -26,14 +27,14 @@ STATUTS = {
     StatutPaiement.EN_ATTENTE: ("En attente de confirmation", "orange"),
     StatutPaiement.REUSSI: ("Réussi", "green"),
     StatutPaiement.REFUSE: ("Refusé", "red"),
-    StatutPaiement.BLOQUE: ("Bloqué par Security", "red"),
+    StatutPaiement.BLOQUE: ("Bloqué par la sécurité", "red"),
 }
 STATUTS_RECOMMANDATION = {
     "a_valider": ("En attente de validation", "orange"),
     "proposee": ("Conseil à étudier", "blue"),
     "acceptee": ("Script appliqué", "green"),
     "refusee": ("Refusé par un humain", "red"),
-    "bloquee": ("Bloqué par Security", "red"),
+    "bloquee": ("Bloqué par la sécurité", "red"),
 }
 CHAMPS_RECOMMANDATION = (
     ("Constat", "constat"),
@@ -48,16 +49,6 @@ REGLES = {
     Regle.NORMAL: "Paiement normal",
     Regle.INJECTION: "Manipulation",
     Regle.ERREUR: "Panne du contrôle",
-}
-AGENTS = {
-    Agent.SALES: "Sales",
-    Agent.INTELLIGENCE: "Customer Intelligence",
-    Agent.SECURITY: "Security & Fraud",
-    Agent.PAYMENT: "Payment",
-    Agent.ANALYST: "Financial Analyst",
-    Agent.STRATEGY: "Business Strategy",
-    Agent.HUMAIN: "Conseiller humain",
-    Agent.ORCHESTRATEUR: "Orchestrateur",
 }
 INTERETS = {Interet.FORT: "Fort", Interet.MOYEN: "Moyen", Interet.FAIBLE: "Faible"}
 OBJECTIONS = {
@@ -83,10 +74,10 @@ ACTIONS = {
     "lire_script_actif": "Script actif lu",
     "lire_conversation": "Conversation lue",
     "ecrire_analyse": "Analyse enregistrée",
-    "reponse_sales": "Réponse de Sales",
+    "reponse_sales": "Réponse d'Ora",
     "demander_paiement": "Paiement demandé",
     "compter_tentatives": "Tentatives comptées",
-    "decision": "Décision de Security",
+    "decision": "Décision d'Aegis",
     "creer_autorisation": "Autorisation créée",
     "creer_validation": "Validation humaine demandée",
     "trancher_validation": "Décision humaine",
@@ -99,7 +90,7 @@ ACTIONS = {
     "lire_objections": "Objections lues",
     "ecrire_recommandation": "Recommandation écrite",
     "bloquer_recommandation": "Script bloqué",
-    "reponse_strategy": "Réponse de Strategy",
+    "reponse_strategy": "Réponse d'Helix",
     "recommandation_impossible": "Recommandation impossible",
     "action_refusee": "Action refusée",
     "action_echouee": "Action échouée",
@@ -162,6 +153,11 @@ def dt(millimes: int) -> str:
     return f"{dinars:,}".replace(",", "\u202f") + f"{decimales} DT"
 
 
+def coller(texte: str) -> str:
+    """Espaces insécables : un « ? » ou un « DT » ne passe jamais seul à la ligne."""
+    return re.sub(r" (?=[?!:;»]|DT\b)|(?<=«) ", "\u00a0", texte)
+
+
 def date_heure(iso: str) -> str:
     return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M")
 
@@ -206,7 +202,9 @@ def detail_recommandation(r: sqlite3.Row) -> None:
         with st.container(gap=None):
             st.caption(titre)
             st.text(r[champ])  # texte d'un modèle : jamais en Markdown
-    badge_source(r["source"])
+    with st.container(horizontal=True, vertical_alignment="center"):
+        decor.ecouter(Agent.STRATEGY, f"{r['constat']} {r['proposition']}", f"conseil_{r['id']}")
+        badge_source(r["source"])
 
 
 def badge_statut(statut: str) -> None:

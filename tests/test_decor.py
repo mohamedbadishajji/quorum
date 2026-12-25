@@ -158,9 +158,9 @@ def test_recit_dans_l_ordre_du_parcours(recit):
 def test_recit_cite_la_vraie_demonstration(recit):
     """L'accueil ne promet rien que la démo ne montre pas."""
     client, reponse = (b["texte"] for b in etape(recit, Agent.SALES)["preuve"]["bulles"])
-    assert client == SCENARIOS["client1"][1]
+    assert client == ui.coller(SCENARIOS["client1"][1])
     prepare = json.loads((config.DOSSIER_REPONSES / "sales" / "client1_2.json").read_text("utf-8"))
-    assert reponse == prepare["texte"]
+    assert reponse == ui.coller(prepare["texte"])
 
     fiche = dict(etape(recit, Agent.INTELLIGENCE)["preuve"]["fiche"])
     assert (fiche["Objection"], fiche["Intérêt"]) == ("Prix", "Moyen")

@@ -4,10 +4,11 @@ Il voit aussi les alertes de sécurité.
 """
 
 import hmac
+import sqlite3
 
 import streamlit as st
 
-from core import config, ui
+from core import config, decor, ui
 from core.gateway import OperationInvalide
 from core.schemas import Agent, ModePaiement
 
@@ -65,6 +66,23 @@ def boutons(validation_id: str) -> None:
             )
 
 
+def titre(demande: sqlite3.Row) -> str:
+    return config.CATALOGUE[demande["formation_id"]].titre
+
+
+def prix(demande: sqlite3.Row) -> str:
+    en_3_fois = demande["mode_paiement"] == ModePaiement.TROIS_FOIS
+    return f"{ui.dt(demande['montant'])} {'en 3 fois' if en_3_fois else 'en une fois'}"
+
+
+def resumer(demandes: list[sqlite3.Row]) -> str:
+    """Ce qu'Aegis dit à voix haute."""
+    if not demandes:
+        return "Aucun paiement n'attend votre décision."
+    liste = " ".join(f"« {titre(d)} », {prix(d)}, pour {d['nom']}" for d in demandes)
+    return f"Votre décision est attendue. {liste} Le prix et les tentatives sont vérifiés."
+
+
 def afficher_demandes() -> None:
     demandes = ui.lire(
         "SELECT v.id, v.creee_le, c.nom, p.formation_id, p.montant, p.mode_paiement"
@@ -75,19 +93,16 @@ def afficher_demandes() -> None:
     )
     st.subheader(f"Paiements à valider ({len(demandes)})")
     st.caption(
-        "L'agent Security a déjà vérifié le prix et le nombre de tentatives. Un humain décide"
+        "Aegis (Security) a déjà vérifié le prix et le nombre de tentatives. Un humain décide"
         f" pour les paiements en 3 fois et à partir de {ui.dt(config.SEUIL_VALIDATION)}."
     )
+    decor.ecouter(Agent.SECURITY, resumer(demandes), "demandes")
     if not demandes:
         st.info("Aucune demande en attente.")
     for demande in demandes:
         with st.container(key=f"relief_demande_{demande['id']}"):
             details, choix = st.columns([3, 2], vertical_alignment="center")
-            en_3_fois = demande["mode_paiement"] == ModePaiement.TROIS_FOIS
-            details.markdown(
-                f"**{config.CATALOGUE[demande['formation_id']].titre}**,"
-                f" {ui.dt(demande['montant'])} {'en 3 fois' if en_3_fois else 'en une fois'}"
-            )
+            details.markdown(f"**{titre(demande)}**, {prix(demande)}")
             details.caption(f"{demande['nom']}, le {ui.date_heure(demande['creee_le'])}")
             with choix:
                 boutons(demande["id"])
@@ -107,7 +122,7 @@ def afficher_scripts() -> None:
     scripts = [r for r in ui.recommandations() if r["a_valider"]]
     st.subheader(f"Script de vente à valider ({len(scripts)})")
     st.caption(
-        "Business Strategy propose, Security filtre, un humain décide. Le script accepté"
+        "Helix (Business Strategy) propose, Aegis filtre, un humain décide. Le script accepté"
         " remplace l'ancien pour les prochaines conversations."
     )
     if not scripts:
@@ -167,7 +182,7 @@ def suivi() -> None:
 
 ui.entete(
     "Validation humaine",
-    "Security prépare chaque dossier. Une personne accepte ou refuse.",
+    "Aegis prépare chaque dossier. Une personne accepte ou refuse.",
     [Agent.HUMAIN, Agent.SECURITY],
 )
 demander_le_code()

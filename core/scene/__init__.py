@@ -10,7 +10,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from core import ui
+from core.equipe import AGENTS, EQUIPE
 from core.schemas import Agent, Jour
 
 DOSSIER = Path(__file__).parent
@@ -39,8 +39,13 @@ def afficher(par_jour: list[Jour], echanges: Iterable[tuple[str, str, int]]) -> 
         data={
             "jours": [j.model_dump(mode="json") for j in par_jour[-JOURS_AFFICHES:]],
             "agents": [
-                {"id": agent, "nom": nom, "actions": actions[agent]}
-                for agent, nom in ui.AGENTS.items()
+                {"id": agent, "actions": actions[agent]}
+                | (
+                    {"nom": EQUIPE[agent].nom, "role": EQUIPE[agent].role}
+                    if agent in EQUIPE
+                    else {"nom": nom, "role": ""}
+                )
+                for agent, nom in AGENTS.items()
             ],
             "liens": liens,
         },

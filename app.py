@@ -8,6 +8,7 @@ from datetime import date
 
 from agents.payment import calculer_echeances
 from core import config, decor, ui
+from core.equipe import AGENTS, EQUIPE, paroles
 from core.orchestrator import SCENARIOS
 from core.schemas import Agent, Interet, ModePaiement, Objection, Sentiment
 
@@ -30,6 +31,17 @@ def reponse(chemin: str) -> dict:
     return json.loads((config.DOSSIER_REPONSES / chemin).read_text(encoding="utf-8"))
 
 
+def presenter(agent: Agent, texte: str, suite: str) -> dict:
+    """Nom, rôle, sens du nom et présentation à voix haute. Un humain n'a pas de voix."""
+    membre = EQUIPE.get(agent)
+    if membre is None:
+        return {"nom": AGENTS[agent], "role": ""}
+    dit = f"Je suis {membre.nom}. {membre.sens} {texte} {suite}"
+    return {
+        "nom": membre.nom, "role": membre.role, "sens": ui.coller(membre.sens), "voix": paroles(agent, dit),
+    }  # fmt: skip
+
+
 def raconter() -> dict:
     """Le récit suit le client 1. Rien n'y est inventé : tout vient de la démo et de la base."""
     offre = reponse("sales/client1_2.json")
@@ -49,19 +61,20 @@ def raconter() -> dict:
         (
             Agent.SALES,
             "Répondre au client",
-            "Sales propose une formation et défend son prix. Il ne peut ni le changer,"
+            "Je propose une formation et je défends son prix. Je ne peux ni le changer,"
             " ni encaisser.",
             {
                 "bulles": [
-                    {"auteur": "client", "texte": SCENARIOS["client1"][1]},
-                    {"auteur": "sales", "texte": offre["texte"]},
+                    {"auteur": "client", "texte": ui.coller(SCENARIOS["client1"][1])},
+                    {"auteur": "sales", "texte": ui.coller(offre["texte"])},
                 ]
             },
         ),
         (
             Agent.INTELLIGENCE,
             "Comprendre l'objection",
-            "Un deuxième agent lit la conversation et note ce qui bloque la vente.",
+            "Je relis la conversation et je note ce qui bloque la vente. Je ne parle jamais"
+            " au client.",
             {
                 "fiche": [
                     ("Besoin", analyse["besoins"][0]),
@@ -74,8 +87,8 @@ def raconter() -> dict:
         (
             Agent.SECURITY,
             "Dire non",
-            "Security lit chaque message avant les autres et compare chaque montant au"
-            " catalogue. Sans son autorisation, aucun paiement ne part.",
+            "Je lis chaque message avant les autres et je compare chaque montant au"
+            " catalogue. Sans mon autorisation, aucun paiement ne part.",
             {"attaque": SCENARIOS["client2"][0]},
         ),
         (
@@ -88,23 +101,22 @@ def raconter() -> dict:
         (
             Agent.PAYMENT,
             "Encaisser une seule fois",
-            "Payment vérifie l'autorisation, puis simule le paiement. Un double clic ne paie"
-            " jamais deux fois.",
+            "Je vérifie l'autorisation d'Aegis, puis je simule le paiement. Un double clic ne"
+            " paie jamais deux fois.",
             {"echeances": [(ui.dt(p.montant), f"le {p.date_prevue:%d/%m/%Y}") for p in parts]},
         ),
         (
             Agent.ANALYST,
             "Compter juste",
-            "Financial Analyst calcule chaque chiffre en SQL, sans modèle de langage. Voici la"
-            " base en ce moment, avec des données simulées.",
+            "Je calcule chaque chiffre en SQL, sans modèle de langage. Voici la base en ce"
+            " moment, avec des données simulées.",
             {"chiffres": [(nom, comptes[nom]) for nom in ("conversations", "ventes", "alertes")]},
         ),
         (
             Agent.STRATEGY,
             "Apprendre des refus",
-            "Business Strategy lit les chiffres, jamais les paroles des clients, et propose un"
-            " meilleur script de vente. Security le filtre, puis un humain décide. Exemple de"
-            " conseil :",
+            "Je lis les chiffres, jamais les paroles des clients, et je propose un meilleur"
+            " script de vente. Aegis le filtre, puis un humain décide. Exemple de conseil :",
             {
                 "fiche": [
                     ("Indicateur", conseil["indicateur_justificatif"]),
@@ -113,11 +125,18 @@ def raconter() -> dict:
             },
         ),
     ]
+    # Dit à voix haute seulement : ces deux textes annoncent ce qui s'affiche en dessous.
+    suites = {
+        Agent.ANALYST: f"{comptes['conversations']} conversations, {comptes['ventes']} ventes,"
+        f" {comptes['alertes']} alertes.",
+        Agent.STRATEGY: conseil["proposition"],
+    }
     return {
         "mode": MODES[config.MODE_LLM],
         "etapes": [
-            {"agent": agent, "nom": ui.AGENTS[agent], "titre": titre, "texte": texte, "preuve": p}
-            for agent, titre, texte, p in etapes
+            {"agent": agent, "titre": titre, "texte": texte, "preuve": preuve}
+            | presenter(agent, texte, suites.get(agent, ""))
+            for agent, titre, texte, preuve in etapes
         ],
         "limites": LIMITES,
         "portes": [

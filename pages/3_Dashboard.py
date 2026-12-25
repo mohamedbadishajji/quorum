@@ -8,8 +8,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from agents.financial_analyst import calculer
-from core import config, scene, ui
+from core import config, decor, scene, ui
 from core.db import connecter
+from core.equipe import AGENTS
 from core.gateway import Passerelle
 from core.llm import ErreurLLM
 from core.schemas import Agent, Indicateurs, Sentiment, VersionScript
@@ -25,9 +26,9 @@ NB_EVENEMENTS = 200
 SANS_REPONSE = {
     "enregistre": "Mode sans internet : une seule recommandation est préparée, et elle ne"
     " correspond plus au script ou aux chiffres actuels.",
-    "reel": "Business Strategy n'a pas donné de réponse utilisable. Réessayez dans un instant.",
+    "reel": "Helix n'a pas donné de réponse utilisable. Réessayez dans un instant.",
 }
-ATTENTE = "Business Strategy lit les chiffres…"
+ATTENTE = "Helix lit les chiffres…"
 TOUS = "Tous"
 
 
@@ -95,6 +96,15 @@ def chiffre(nom: str, valeur: str, aide: str) -> None:
 
 def afficher_chiffres(i: Indicateurs) -> None:
     taux = "–" if i.taux_conversion is None else pourcentage(i.taux_conversion)
+    alertes = sum(i.alertes.values())
+    if i.interactions:
+        decor.ecouter(
+            Agent.ANALYST,
+            f"Voici les chiffres, tous simulés. {i.interactions} conversations."
+            f" Taux de conversion : {taux}. Revenu encaissé : {ui.dt(i.revenu_encaisse)}."
+            f" Revenu engagé : {ui.dt(i.revenu_engage)}. Alertes de sécurité : {alertes}.",
+            "chiffres",
+        )
     chiffre("Revenu encaissé", ui.dt(i.revenu_encaisse), "Échéances déjà payées.")
     chiffre(
         "Revenu engagé",
@@ -108,7 +118,7 @@ def afficher_chiffres(i: Indicateurs) -> None:
     )
     chiffre(
         "Alertes de sécurité",
-        str(sum(i.alertes.values())),
+        str(alertes),
         "Manipulations, montants modifiés, tentatives répétées et actions interdites.",
     )
 
@@ -200,15 +210,23 @@ def carte(colonne, nom: str, titre: str, legende: str):
     return boite
 
 
+def dire_les_objections(i: Indicateurs) -> str:
+    """Ce qu'Iris dit à voix haute : les trois objections les plus fréquentes."""
+    triees = sorted(i.objections.items(), key=lambda objection: -objection[1])
+    lignes = [f"{ui.OBJECTIONS[o]} : {n} conversations." for o, n in triees[:3] if n]
+    return " ".join(["Voici les objections que j'ai repérées.", *lignes])
+
+
 def afficher_graphiques(i: Indicateurs) -> None:
     gauche, droite = st.columns(2, gap="medium")
     with carte(
         gauche,
         "objections",
         "Objections des clients",
-        "Nombre de conversations. Objections repérées par Customer Intelligence.",
+        "Nombre de conversations. Objections repérées par Iris (Customer Intelligence).",
     ):
         if any(i.objections.values()):
+            decor.ecouter(Agent.INTELLIGENCE, dire_les_objections(i), "objections")
             barres(
                 "objections",
                 [(ui.OBJECTIONS[o], n) for o, n in i.objections.items()],
@@ -227,7 +245,7 @@ def afficher_graphiques(i: Indicateurs) -> None:
         gauche,
         "satisfaction",
         "Satisfaction des clients",
-        "Sentiment estimé par Customer Intelligence en fin de conversation.",
+        "Sentiment estimé par Iris en fin de conversation.",
     ):
         if any(i.satisfaction.values()):
             afficher_satisfaction(i)
@@ -237,7 +255,7 @@ def afficher_graphiques(i: Indicateurs) -> None:
         droite,
         "alertes",
         "Alertes par type",
-        "Ce que Security a bloqué ou signalé. Le détail est sur la page Validation.",
+        "Ce qu'Aegis (Security) a bloqué ou signalé. Le détail est sur la page Validation.",
     ):
         alertes = [(ui.REGLES[r], n) for r, n in i.alertes.items() if n]
         if alertes:
@@ -319,7 +337,8 @@ def afficher_amelioration(i: Indicateurs) -> None:
         gauche,
         "strategie",
         "Améliorer le script de vente",
-        "Business Strategy lit les chiffres, jamais les paroles des clients. Un humain décide.",
+        "Helix (Business Strategy) lit les chiffres, jamais les paroles des clients. Un humain"
+        " décide.",
     ):
         afficher_recommandations()
     with carte(
@@ -359,10 +378,10 @@ def afficher_journal() -> None:
     types = [ligne["type"] for ligne in ui.lire("SELECT DISTINCT type FROM evenements")]
     libelles = {t: ui.ACTIONS.get(t, t) for t in types}
     colonne_agent, colonne_type = st.columns(2)
-    agent = colonne_agent.selectbox("Agent", [TOUS, *ui.AGENTS.values()])
+    agent = colonne_agent.selectbox("Agent", [TOUS, *AGENTS.values()])
     action = colonne_type.selectbox("Action", [TOUS, *sorted(libelles.values())])
 
-    agent_id = next((a for a, nom in ui.AGENTS.items() if nom == agent), None)
+    agent_id = next((a for a, nom in AGENTS.items() if nom == agent), None)
     type_ = next((t for t, nom in libelles.items() if nom == action), None)
     evenements = ui.lire(
         "SELECT horodatage, emetteur, type, contenu, COUNT(*) OVER () AS total FROM evenements"
@@ -377,7 +396,7 @@ def afficher_journal() -> None:
         [
             {
                 "Date": ui.date_heure(e["horodatage"]),
-                "Agent": ui.AGENTS[e["emetteur"]],
+                "Agent": AGENTS[e["emetteur"]],
                 "Action": libelles.get(e["type"], e["type"]),
                 "Détail": e["contenu"],
             }
@@ -395,7 +414,7 @@ def afficher_journal() -> None:
 
 ui.entete(
     "Dashboard",
-    "Données simulées. L'agent Financial Analyst fait tous les calculs en SQL, sans modèle de"
+    "Données simulées. Quanta (Financial Analyst) fait tous les calculs en SQL, sans modèle de"
     " langage. La page se met à jour seule.",
     [Agent.ANALYST, Agent.PAYMENT],
 )

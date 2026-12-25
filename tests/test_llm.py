@@ -21,7 +21,7 @@ class Reponse(Modele):
     texte: str
 
 
-def demander(*cles, agent=Agent.SALES, **options):
+def demander(*cles, agent=Agent.STRATEGY, **options):
     return generer(agent, "Tu es Sales.", MESSAGES, Reponse, list(cles), **options)
 
 
@@ -48,12 +48,12 @@ def test_reponses_rangees_par_agent(enregistrer):
     enregistrer("defaut", '{"texte": "analyse"}', agent="customer_intelligence")
     assert demander("defaut", agent=Agent.INTELLIGENCE).objet.texte == "analyse"
     with pytest.raises(ErreurLLM):
-        demander("defaut", agent=Agent.SALES)
+        demander("defaut")
 
 
 def test_enregistrement_invalide_cite_le_fichier(enregistrer):
     enregistrer("client1_1", '{"texte": 1}')
-    with pytest.raises(ErreurLLM, match="invalide : sales/client1_1.json"):
+    with pytest.raises(ErreurLLM, match="invalide : strategy/client1_1.json"):
         demander("client1_1")
 
 
@@ -66,6 +66,13 @@ def test_principal_utilise_en_premier(modeles):
     assert (reponse.source, reponse.modele) == ("principal", "gemini-3.8-flash")
     schema = Reponse.model_json_schema()
     assert modeles.appels == [("gemini", "gemini-3.8-flash", "Tu es Sales.", MESSAGES, schema)]
+
+
+def test_sales_utilise_qwen_puis_gemini(modeles):
+    """Choix du propriétaire, le 26 décembre 2026 : Gemini est limité à 20 requêtes par jour."""
+    modeles.reponses = {"groq": ErreurLLM("quota"), "gemini": '{"texte": "ok"}'}
+    assert demander(agent=Agent.SALES).source == "secours"
+    assert [appel[1] for appel in modeles.appels] == ["qwen/qwen3.8-27b", "gemini-3.8-flash"]
 
 
 def test_secours_si_principal_echoue(modeles):
@@ -87,6 +94,19 @@ def test_principal_en_panne_mis_de_cote(modeles, monkeypatch):
 
     modeles.reponses["gemini"] = '{"texte": "ok"}'
     maintenant += config.PAUSE_PANNE_S
+    assert demander().source == "principal"
+
+
+def test_quota_par_minute_attend_seulement_le_delai_annonce(modeles, monkeypatch):
+    """Groq libère son quota en quelques secondes : inutile de perdre Qwen deux minutes."""
+    maintenant = 1000.0
+    monkeypatch.setattr(llm.time, "monotonic", lambda: maintenant)
+    modeles.reponses = {"gemini": llm.QuotaDepasse(7.5), "groq": '{"texte": "ok"}'}
+    assert demander().source == "secours"
+    modeles.reponses["gemini"] = '{"texte": "ok"}'
+    maintenant += 7
+    assert demander().source == "secours"
+    maintenant += 1
     assert demander().source == "principal"
 
 
@@ -273,6 +293,20 @@ def test_panne_sans_secret_dans_le_message(brancher, fournisseur):
         appeler(fournisseur)
     assert str(erreur.value) == "RuntimeError 429"
     assert erreur.value.__suppress_context__, "l'erreur d'origine ne doit pas être affichée"
+
+
+@pytest.mark.parametrize(
+    ("entete", "attente"),
+    [({"retry-after": "7.5"}, 7.5), ({}, None), ({"retry-after": "Wed, 01"}, None)],
+)
+def test_delai_annonce_par_groq(brancher, entete, attente):
+    reponse = httpx.Response(
+        429, request=httpx.Request("POST", "https://exemple.test"), headers=entete
+    )
+    brancher("groq", groq.RateLimitError("clé-secrète", response=reponse, body=None))
+    with pytest.raises(ErreurLLM, match="^RateLimitError 429$") as erreur:
+        appeler("groq")
+    assert getattr(erreur.value, "attente_s", None) == attente
 
 
 @pytest.mark.parametrize("fournisseur", ["gemini", "groq"])

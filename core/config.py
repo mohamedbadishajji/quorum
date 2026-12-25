@@ -45,7 +45,7 @@ DOSSIER_REPONSES = RACINE / "demo" / "reponses"
 
 # (fournisseur, modèle) : principal, puis secours
 MODELES: dict[Agent, list[tuple[str, str]]] = {
-    Agent.SALES: [("gemini", "gemini-3.8-flash"), ("groq", "qwen/qwen3.8-27b")],
+    Agent.SALES: [("groq", "qwen/qwen3.8-27b"), ("gemini", "gemini-3.8-flash")],
     Agent.INTELLIGENCE: [("groq", "openai/gpt-oss-120b"), ("groq", "openai/gpt-oss-20b")],
     Agent.STRATEGY: [("gemini", "gemini-3.8-flash"), ("groq", "qwen/qwen3.8-27b")],
     Agent.SECURITY: [("groq", "meta-llama/llama-prompt-guard-2-86m")],

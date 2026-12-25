@@ -5,6 +5,7 @@ Si rien ne marche, `ErreurLLM` : l'orchestrateur affiche alors un message d'excu
 """
 
 import logging
+import re
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -22,6 +23,14 @@ trace = logging.getLogger(__name__)
 
 class ErreurLLM(Exception):
     """Aucune réponse utilisable : quota, délai, réseau ou réponse invalide."""
+
+
+class QuotaDepasse(ErreurLLM):
+    """Trop de demandes. Le service a dit combien de secondes attendre."""
+
+    def __init__(self, attente_s: float, message: str = "quota dépassé"):
+        super().__init__(message)
+        self.attente_s = attente_s
 
 
 class TexteTropLong(ErreurLLM):
@@ -77,7 +86,12 @@ def _service_externe() -> Iterator[None]:
         detail = corps.get("error") if isinstance(corps, dict) else None
         if isinstance(detail, dict) and detail.get("code") == "context_length_exceeded":
             raise TexteTropLong(nom) from None
-        raise ErreurLLM(f"{nom} {code}" if code else nom) from None
+        message = f"{nom} {code}" if code else nom
+        reponse = getattr(erreur, "response", None)
+        attente = getattr(reponse, "headers", {}).get("retry-after", "") if code == 429 else ""
+        if re.fullmatch(r"\d+(\.\d+)?", attente):
+            raise QuotaDepasse(float(attente), message) from None
+        raise ErreurLLM(message) from None
 
 
 TOURS_GEMINI = {"user": "user_input", "assistant": "model_output"}
@@ -184,7 +198,8 @@ def generer(
             except ErreurLLM as erreur:
                 trace.warning("%s, %s : %s", agent, modele, erreur)
                 if source == "principal":  # sinon, chaque client attendrait le délai complet
-                    _en_panne[modele] = time.monotonic() + config.PAUSE_PANNE_S
+                    pause = getattr(erreur, "attente_s", config.PAUSE_PANNE_S)
+                    _en_panne[modele] = time.monotonic() + pause
                 continue
             try:
                 objet = schema.model_validate_json(texte)

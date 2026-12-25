@@ -1,0 +1,39 @@
+/* Bouton d'écoute, commun aux pages et à l'accueil. */
+.voix { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.voix button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 34px;
+  padding: 0 0.95rem 0 0.8rem;
+  border: 0;
+  border-radius: 99px;
+  cursor: pointer;
+  font: 600 0.9rem/1 var(--st-font, sans-serif);
+  color: light-dark(#0a5c50, #a5e6da);
+  background: light-dark(#d9e8e2, #1b4038);
+  transition: background-color 160ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.voix button:active { transform: scale(0.97); }
+.voix button:focus-visible { outline: 2px solid light-dark(#0b7064, #45cdb7); outline-offset: 3px; }
+.voix.parle button { color: light-dark(#ffffff, #06211c); background: light-dark(#0b7064, #45cdb7); }
+.voix .note { font-size: 0.9rem; color: light-dark(#8a430c, #f3b777); }
+
+.ondes { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+.ondes i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(0.35); }
+.ondes i:nth-child(2) { transform: scaleY(0.9); }
+.ondes i:nth-child(3) { transform: scaleY(0.6); }
+.parle .ondes i { animation: parler 460ms cubic-bezier(0.455, 0.03, 0.515, 0.955) infinite alternate; }
+.parle .ondes i:nth-child(2) { animation-delay: -310ms; }
+.parle .ondes i:nth-child(3) { animation-delay: -150ms; }
+.parle .ondes i:nth-child(4) { animation-delay: -390ms; }
+@keyframes parler { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+
+@media (hover: hover) and (pointer: fine) {
+  .voix:not(.parle) button:hover { background: light-dark(#c8ddd5, #24534a); }
+}
+@media (pointer: coarse) { .voix button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) {
+  .voix button { transition: none; }
+  .parle .ondes i { animation: none; }
+}

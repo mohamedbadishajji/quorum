@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import streamlit as st
 
 from agents.payment import calculer_echeances
-from core import config, ui
+from core import config, decor, ui
 from core.orchestrator import FINALES, REPONSES_ETAPE, SCENARIOS
 from core.schemas import Agent, Etape, ModePaiement, StatutPaiement
 
@@ -23,7 +23,7 @@ CLIENTS = {
     "libre": ("Visiteur", "Conversation libre"),
 }
 HAUTEUR_CHAT = 380  # le fil défile seul ; `page.css` adapte sa hauteur à la fenêtre
-PREPARATION = "L'agent Sales prépare sa réponse…"
+PREPARATION = "Ora prépare sa réponse…"
 RESULTATS = {
     StatutPaiement.REUSSI: "Réussi",
     StatutPaiement.REFUSE: "Refusé",
@@ -64,11 +64,15 @@ def envoyer(texte: str) -> None:
         chat.en_cours = None
 
 
-def bulle(auteur: str, texte: str, source: str | None = None) -> None:
+def bulle(auteur: str, texte: str, source: str | None = None, cle: int | None = None) -> None:
+    """Un message. Avec une `cle`, l'agent peut aussi le lire à voix haute."""
     with st.chat_message("user" if auteur == "client" else "assistant"):
         # st.text, et pas st.write : un lien ou une image en Markdown ne doit rien déclencher.
-        st.text(texte)
-        ui.badge_source(source)
+        st.text(ui.coller(texte))
+        if cle is not None:
+            with st.container(horizontal=True, vertical_alignment="center"):
+                decor.ecouter(Agent.SALES, texte, f"message_{cle}")
+                ui.badge_source(source)
 
 
 @st.fragment(run_every=ui.RAFRAICHISSEMENT_S)
@@ -117,12 +121,20 @@ def afficher_paiement() -> None:
     with st.container(key="panneau_paiement"):
         st.subheader("Paiement simulé")
         ui.badge_statut(paiement["statut"])
+        parts = []
         for echeance in ui.lire(
             "SELECT * FROM echeances WHERE demande_id = ? ORDER BY numero", paiement["demande_id"]
         ):
             jour = date.fromisoformat(echeance["date_prevue"]).strftime("%d/%m/%Y")
             etat = "payée" if echeance["statut"] == "payee" else "prévue"
-            st.markdown(f"**{ui.dt(echeance['montant'])}**, {etat} le {jour}")
+            montant = ui.dt(echeance["montant"])
+            st.markdown(f"**{montant}**, {etat} le {jour}")
+            parts.append(f"{montant}, {etat} le {jour}.")
+        if parts:  # Denar n'intervient qu'après l'accord d'Aegis
+            statut = ui.STATUTS[paiement["statut"]][0].lower()
+            decor.ecouter(
+                Agent.PAYMENT, " ".join([f"Paiement simulé {statut}.", *parts]), "paiement"
+            )
 
 
 ui.entete(
@@ -182,7 +194,8 @@ with colonne_chat.container(key="panneau_chat"):
             tour = chat.tours.get(message["id"])
             if tour and tour.message:
                 bulle("client", tour.message)
-            bulle(message["auteur"], message["texte"], tour and tour.source)
+            ecoute = message["id"] if message["auteur"] == "sales" else None
+            bulle(message["auteur"], message["texte"], tour and tour.source, ecoute)
         if en_cours is not None:
             # Un clic relance la page sans attendre le modèle : rien d'autre ne peut partir.
             if not messages or messages[-1]["auteur"] != "client":
@@ -197,7 +210,7 @@ with colonne_chat.container(key="panneau_chat"):
 
     suivant = None if en_cours is not None else message_suivant()
     # La clé change à chaque message : un double clic n'envoie pas aussi le suivant.
-    clic = suivant and st.button(f"Envoyer : « {suivant} »", key=f"suivant_{len(messages)}")
+    clic = suivant and st.button(ui.coller(f"Envoyer : « {suivant} »"), key=f"suivant_{len(messages)}")
     if etape in FINALES:
         invite = "Conversation terminée. Une nouvelle se lance dans les réglages."
     elif etape in REPONSES_ETAPE:

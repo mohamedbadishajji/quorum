@@ -20,6 +20,7 @@ from data.seed import generer
 
 MAINTENANT = datetime(2027, 1, 15, 10, 0)
 FIN = date(2027, 1, 14)  # dernier jour des données de test
+QWEN = "qwen/qwen3.8-27b"  # modèle principal de Sales
 
 
 def compter(conn, table: str, **filtres) -> int:
@@ -123,7 +124,10 @@ def sans_cles(request, monkeypatch):
 
 
 class FauxModeles:
-    """Remplace Gemini et Groq : renvoie un texte, ou lève une erreur."""
+    """Remplace Gemini et Groq : renvoie un texte, ou lève une erreur.
+
+    `reponses` se remplit par fournisseur, ou par modèle quand deux agents ont le même.
+    """
 
     def __init__(self):
         self.appels = []
@@ -132,7 +136,7 @@ class FauxModeles:
     def adaptateur(self, fournisseur):
         def appeler(modele, systeme, messages, schema):
             self.appels.append((fournisseur, modele, systeme, messages, schema))
-            reponse = self.reponses[fournisseur]
+            reponse = self.reponses.get(modele) or self.reponses[fournisseur]
             if isinstance(reponse, Exception):
                 raise reponse
             return reponse
@@ -155,7 +159,7 @@ def enregistrer(tmp_path, monkeypatch):
     """Écrit une réponse préparée dans un dossier temporaire."""
     monkeypatch.setattr(config, "DOSSIER_REPONSES", tmp_path)
 
-    def _enregistrer(cle, contenu, agent="sales"):
+    def _enregistrer(cle, contenu, agent="strategy"):
         (tmp_path / agent).mkdir(exist_ok=True)
         (tmp_path / agent / f"{cle}.json").write_text(contenu, encoding="utf-8")
 

@@ -70,11 +70,21 @@ class Recit {
     this.cle = cle;
     this.un(".mode").textContent = data.mode;
     this.titres = [];
-    this.un(".etapes").replaceChildren(...data.etapes.map((e) => {
+    this.lecteurs?.forEach((lecteur) => lecteur.arreter());
+    this.lecteurs = [];
+    this.un(".etapes").replaceChildren(...data.etapes.map((e, k) => {
       const preuve = Object.entries(e.preuve).map(([type, contenu]) => PREUVES[type](contenu));
       const titre = creer("h2");
       this.titres.push(new Titre(titre, e.titre));
-      const bloc = creer("div", "bloc", [creer("p", "nom", e.nom), titre, creer("p", "texte", e.texte), ...preuve]);
+      const nom = creer("p", "nom", [creer("strong", "", e.nom), creer("span", "", e.role)]);
+      const bloc = creer("div", "bloc", [nom, titre, creer("p", "texte", e.texte), ...preuve]);
+      if (e.voix) {
+        const lecteur = new Lecteur(this.fin.signal, (parle) => this.animer(parle ? k + 1 : 0));
+        lecteur.preparer(e.voix);
+        this.lecteurs.push(lecteur);
+        nom.append(lecteur.element);
+        nom.after(creer("p", "sens", e.sens));
+      }
       return creer("section", `ecran etape ${e.agent}`, [bloc]);
     }));
     this.un(".limites ul").replaceChildren(...data.limites.map((texte) => creer("li", "", texte)));
@@ -87,6 +97,12 @@ class Recit {
     this.un(".noms").replaceChildren(...data.etapes.map((e) => creer("span", "", e.nom)));
     if (!this.atelier) this.monter();
     else this.mesurer();
+  }
+
+  // L'agent qui parle s'éclaire au rythme de sa voix.
+  animer(k) {
+    this.parle = k;
+    this.atelier?.demander();
   }
 
   // Un lien passe par la barre du haut : la page change sans tout recharger.
@@ -235,7 +251,7 @@ class Recit {
         return [x, y + tombe(k + 1), z, TAILLE];
       })],
       matieres: this.matieres ??= [matiere("orchestrateur"), ...ORDRE.map(matiere)],
-      tours: lacets.map((l, k) => [Math.cos(l), Math.sin(l), k ? eclat(k) : 0]),
+      tours: lacets.map((l, k) => [Math.cos(l), Math.sin(l), k ? eclat(k) * (k === this.parle ? 1.5 + Math.sin(maintenant / 95) * 0.7 : 1) : 0]),
       message: melanger([message[0] - 7, message[1] + 2.5, message[2] + 3], message, venue),
       puissance: mix("puissance") * venue,
       oeil: camera,
@@ -243,7 +259,7 @@ class Recit {
       focale: mix("focale") * (0.88 + 0.12 * entrer(arrivee)),
       decalage: mix("decalage"),
       anneau: RAYON,
-      bouge: this.ici !== this.but || arrivee < 1 || sourisBouge,
+      bouge: this.ici !== this.but || arrivee < 1 || sourisBouge || Boolean(this.parle && !calme()),
     };
     this.nommer(scene, arrivee);
     return scene;
@@ -275,6 +291,7 @@ class Recit {
   }
 
   arreter() {
+    this.lecteurs?.forEach((lecteur) => lecteur.arreter());
     this.fin.abort();
     this.taille?.disconnect();
     this.atelier?.arreter();

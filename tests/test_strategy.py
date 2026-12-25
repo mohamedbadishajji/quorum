@@ -6,7 +6,7 @@ import re
 import pytest
 
 from agents import security
-from conftest import compter
+from conftest import QWEN, compter
 from core import config
 from core.db import SCRIPT_V1
 from core.gateway import OperationInvalide, Passerelle
@@ -124,7 +124,7 @@ def test_conversation_garde_sa_version(conn_seed, orch, ia):
     ancienne = orch.demarrer("Client 1")
     orch.trancher(validation(conn_seed, orch.demander_recommandation()), accepte=True)
     nouvelle = orch.demarrer("Client 2")
-    ia.modeles.reponses["gemini"] = json_sales(action="aucune")
+    ia.modeles.reponses[QWEN] = json_sales(action="aucune")
     for session_id, attendu in ((ancienne, False), (nouvelle, True)):
         orch.recevoir(session_id, "Bonjour")
         assert (SCRIPT in ia.modeles.appels[-1][2]) is attendu
