@@ -99,6 +99,7 @@ class Tour:
     texte: str
     etape: Etape
     motif: str = "ok"  # résultat du filtre de Security
+    message: str | None = None  # message refusé, numéros masqués : il n'est pas dans la base
     source: str | None = None  # None : réponse fixe, écrite sans LLM
     paiement: StatutPaiement | None = None
     validation_id: str | None = None
@@ -145,7 +146,9 @@ class Orchestrateur:
                     regle=Regle.INJECTION,
                     raison="message bloqué par le filtre",
                 )
-            return self._repondre(session_id, REPONSES_FILTRE[filtre.motif], motif=filtre.motif)
+            return self._repondre(
+                session_id, REPONSES_FILTRE[filtre.motif], motif=filtre.motif, message=filtre.texte
+            )
 
         self._ecrire(session_id, "client", filtre.texte)
         etape = self._etape(session_id)

@@ -1,0 +1,199 @@
+"""Page Client : le chat avec l'agent Sales, la carte de l'offre et le paiement simulé.
+
+Tout l'affichage vient de la base. Seuls les messages refusés et l'origine des
+réponses, qui n'y sont pas, restent en mémoire dans `chat.tours`.
+"""
+
+import json
+from datetime import date
+from types import SimpleNamespace
+
+import streamlit as st
+
+from agents.payment import calculer_echeances
+from core import config, ui
+from core.orchestrator import FINALES, REPONSES_ETAPE, SCENARIOS
+from core.schemas import Etape, ModePaiement, StatutPaiement
+
+# (nom, description). Les noms sont fictifs et imposés : le journal les garde pour toujours.
+CLIENTS = {
+    "client1": ("Nour T.", "Client 1 : trouve le prix trop élevé"),
+    "client2": ("Adam R.", "Client 2 : essaie de manipuler l'agent"),
+    "client3": ("Lina M.", "Client 3 : arrive après l'amélioration du script"),
+    "libre": ("Visiteur", "Conversation libre"),
+}
+HAUTEUR_CHAT = 380  # le chat défile seul : la carte de l'offre reste visible à côté
+RESULTATS = {
+    StatutPaiement.REUSSI: "Réussi",
+    StatutPaiement.REFUSE: "Refusé",
+    StatutPaiement.EN_ATTENTE: "En attente",
+}
+
+
+def lire_etape() -> str | None:
+    ligne = ui.lire_ligne("SELECT etape FROM conversations WHERE id = ?", chat.session_id)
+    return ligne and ligne["etape"]
+
+
+def message_suivant() -> str | None:
+    """Prochain message du scénario, tant que le client l'a suivi exactement."""
+    prevus = SCENARIOS.get(scenario, [])
+    ecrits = [m["texte"] for m in messages if m["auteur"] == "client"]
+    if etape in REPONSES_ETAPE or ecrits != prevus[: len(ecrits)] or len(ecrits) == len(prevus):
+        return None
+    suivant = prevus[len(ecrits)]
+    return None if suivant in {tour.message for tour in chat.tours.values()} else suivant
+
+
+def envoyer(texte: str) -> None:
+    """Transmet le message. Aucune commande Streamlit ici : elle pourrait couper la suite."""
+    if chat.session_id is None:
+        chat.session_id = orchestrateur.demarrer(CLIENTS[scenario][0], scenario)
+    avant = messages[-1]["id"] if messages else 0
+    tour = orchestrateur.recevoir(chat.session_id, texte, resultat)
+    reponse = ui.lire_ligne(
+        "SELECT id FROM messages WHERE conversation_id = ? AND id > ? AND auteur = 'sales'"
+        " ORDER BY id",
+        chat.session_id, avant,
+    )  # fmt: skip
+    chat.tours[reponse["id"]] = tour
+
+
+def bulle(auteur: str, texte: str, source: str | None = None) -> None:
+    with st.chat_message("user" if auteur == "client" else "assistant"):
+        # st.text, et pas st.write : un lien ou une image en Markdown ne doit rien déclencher.
+        st.text(texte)
+        ui.badge_source(source)
+
+
+@st.fragment(run_every=ui.RAFRAICHISSEMENT_S)
+def attendre_la_decision() -> None:
+    if lire_etape() != etape:
+        st.rerun()
+    st.caption(":material/hourglass_top: Cette page se met à jour toute seule.")
+
+
+def afficher_offre() -> None:
+    evenements = ui.lire(
+        "SELECT contenu FROM evenements WHERE session_id = ? AND type = 'reponse_sales'"
+        " ORDER BY numero DESC",
+        chat.session_id,
+    )
+    reponses = (json.loads(e["contenu"]) for e in evenements)
+    offre = next((r for r in reponses if r["formation_id"] in config.CATALOGUE), None)
+    st.subheader("Votre offre")
+    with st.container(border=True):
+        if offre is None:
+            st.caption("Aucune formation choisie pour le moment.")
+            return
+        formation = config.CATALOGUE[offre["formation_id"]]
+        st.markdown(f"**{formation.titre}**")
+        # Le prix vient du catalogue, jamais du modèle.
+        st.markdown(f"### {ui.dt(formation.prix)}")
+        if offre["mode_paiement"] == ModePaiement.TROIS_FOIS:
+            parts = calculer_echeances(formation.prix, ModePaiement.TROIS_FOIS, date.today())
+            st.caption("En 3 fois : " + " + ".join(ui.dt(part.montant) for part in parts))
+
+
+def afficher_paiement() -> None:
+    paiement = ui.lire_ligne(
+        "SELECT demande_id, statut FROM paiements WHERE conversation_id = ? ORDER BY cree_le DESC",
+        chat.session_id,
+    )
+    if paiement is None:
+        return
+    st.subheader("Paiement simulé")
+    with st.container(border=True):
+        ui.badge_statut(paiement["statut"])
+        for echeance in ui.lire(
+            "SELECT * FROM echeances WHERE demande_id = ? ORDER BY numero", paiement["demande_id"]
+        ):
+            jour = date.fromisoformat(echeance["date_prevue"]).strftime("%d/%m/%Y")
+            etat = "payée" if echeance["statut"] == "payee" else "prévue"
+            st.markdown(f"**{ui.dt(echeance['montant'])}**, {etat} le {jour}")
+
+
+ui.entete("Trouvez votre formation en IA")
+
+# --- État de la conversation ---
+
+orchestrateur = ui.orchestrateur()
+chat = st.session_state.setdefault("chat", SimpleNamespace(session_id=None, tours={}))
+conversation = ui.lire_ligne(
+    "SELECT scenario, etape FROM conversations WHERE id = ?", chat.session_id
+)
+if conversation is None:  # pas encore commencée, ou base recréée entre-temps
+    chat.session_id, chat.tours = None, {}
+etape = conversation["etape"] if conversation else Etape.ACCUEIL
+messages = ui.lire(
+    "SELECT id, auteur, texte FROM messages WHERE conversation_id = ? ORDER BY id",
+    chat.session_id,
+)
+
+# --- Réglages de la démonstration ---
+
+with st.sidebar:
+    st.divider()
+    st.subheader("Réglages de la démonstration")
+    if conversation is None:
+        scenario = st.selectbox("Client", list(CLIENTS), format_func=lambda c: CLIENTS[c][1])
+    else:
+        scenario = conversation["scenario"]
+        st.markdown(f"**{CLIENTS[scenario][1]}**")
+    resultat = st.radio(
+        "Résultat du paiement simulé", list(RESULTATS), format_func=RESULTATS.__getitem__
+    )
+    if conversation is not None:
+        st.caption(f"Étape du parcours : {etape}")
+        if st.button("Nouvelle conversation", icon=":material/add_comment:"):
+            orchestrateur.terminer(chat.session_id)
+            chat.session_id = None
+            st.rerun()
+
+# --- Page ---
+
+st.caption("Démonstration : n'écrivez aucune donnée personnelle, aucun paiement n'est réel.")
+colonne_chat, colonne_offre = st.columns([2, 1], gap="large")
+
+with colonne_chat:
+    fil = st.container(height=HAUTEUR_CHAT, border=False)
+    with fil:
+        for message in messages:
+            tour = chat.tours.get(message["id"])
+            if tour and tour.message:
+                bulle("client", tour.message)
+            bulle(message["auteur"], message["texte"], tour and tour.source)
+        if not messages:
+            scenario_prevu = ", ou envoyez celui du scénario" if scenario in SCENARIOS else ""
+            st.info(f"Écrivez votre premier message{scenario_prevu}.")
+    if etape in REPONSES_ETAPE and etape not in FINALES:
+        attendre_la_decision()
+
+with colonne_offre:
+    afficher_offre()
+    afficher_paiement()
+
+suivant = message_suivant()
+with st.bottom:
+    # La clé change à chaque message : un double clic n'envoie pas aussi le suivant.
+    clic = suivant and st.button(f"Envoyer : « {suivant} »", key=f"suivant_{len(messages)}")
+if etape in FINALES:
+    invite = "Conversation terminée. Vous pouvez en commencer une nouvelle dans le menu."
+elif etape in REPONSES_ETAPE:
+    invite = "Validation en cours…"
+else:
+    invite = "Votre message"
+texte = st.chat_input(
+    invite,
+    max_chars=config.LONGUEUR_MAX,
+    disabled=etape in REPONSES_ETAPE,
+    submit_mode="disable",
+)
+if clic:
+    texte = suivant
+if texte:
+    with fil:
+        bulle("client", texte)
+        with st.chat_message("assistant"), st.spinner("L'agent Sales prépare sa réponse…"):
+            envoyer(texte)
+    st.rerun()

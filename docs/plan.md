@@ -378,10 +378,10 @@ def test_llm_indisponible(orch): ...                 # message d'excuse, étape 
 - **Validation :** code demandé, comparé avec `hmac.compare_digest`. Si `CODE_VALIDATEUR` est vide, la page reste fermée. Alertes rafraîchies toutes les 2 secondes avec `st.fragment(run_every=2)`. Boutons Accepter et Refuser.
 - **Accueil :** présentation, limites du prototype (section 15), état du mode LLM.
 
-- [ ] Écrire les tests avec `streamlit.testing.v1.AppTest` : chaque page s'ouvre sans exception sur une base vide et sur une base remplie ; la page Validation n'affiche aucun bouton sans le bon code.
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Vérifier à la main avec `.venv\Scripts\streamlit run app.py` : clients 1 et 2 du scénario.
-- [ ] Commit : `interface client et validation humaine` — **jalon B**
+- [x] Écrire les tests avec `streamlit.testing.v1.AppTest` : chaque page s'ouvre sans exception sur une base vide et sur une base remplie ; la page Validation n'affiche aucun bouton sans le bon code.
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Vérifier à la main avec `.venv\Scripts\streamlit run app.py` : clients 1 et 2 du scénario.
+- [x] Commit : `interface client et validation humaine` — **jalon B**
 
 ### Tâche 11 : Financial Analyst et dashboard
 

@@ -1,0 +1,23 @@
+# Réglages de Streamlit, lus au lancement de `streamlit run app.py`.
+
+[server]
+# Seul cet ordinateur peut ouvrir l'application. Sans cette ligne, tout le Wi-Fi le pourrait.
+address = "localhost"
+
+[browser]
+# Aucune statistique d'usage n'est envoyée.
+gatherUsageStats = false
+
+[client]
+# Le détail d'une erreur reste dans le terminal, jamais à l'écran.
+showErrorDetails = "none"
+toolbarMode = "viewer"
+# Le menu est dessiné par `core/ui.py`.
+showSidebarNavigation = false
+
+[theme]
+base = "light"
+primaryColor = "#0f766e"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f5f4"
+textColor = "#16302b"
