@@ -32,8 +32,12 @@ SEUIL_PROMPT_GUARD = 0.8
 CODE_VALIDATEUR = os.getenv("CODE_VALIDATEUR", "")
 
 # LLM : "enregistre" (sans réseau, par défaut) ou "reel"
-MODE_LLM = os.getenv("MODE_LLM", "enregistre")
+MODE_LLM = os.getenv("MODE_LLM") or "enregistre"
+if MODE_LLM not in ("enregistre", "reel"):
+    raise ValueError(f'MODE_LLM doit valoir "enregistre" ou "reel", pas "{MODE_LLM}"')
 DELAI_LLM_S = 20
+DOSSIER_PROMPTS = RACINE / "prompts"
+DOSSIER_REPONSES = RACINE / "demo" / "reponses"
 
 # (fournisseur, modèle) : principal, puis secours
 MODELES: dict[Agent, list[tuple[str, str]]] = {

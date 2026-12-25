@@ -281,7 +281,7 @@ Un même client fait 5 demandes en 10 minutes : 3 sont refusées par la banque s
 - Réponses enregistrées : `demo/reponses/<agent>/<cle>.json`. La première clé trouvée gagne, par exemple `["client1_2", "defaut_OFFRE"]`.
 - En mode `reel` : principal, secours, enregistré, puis `ErreurLLM`. Un JSON invalide compte comme un échec.
 
-- [ ] Écrire les tests, avec de faux adaptateurs :
+- [x] Écrire les tests, avec de faux adaptateurs :
 
 ```python
 def test_mode_enregistre_sans_reseau(...): ...      # adaptateur jamais appelé, source == "enregistre"
@@ -291,8 +291,8 @@ def test_tout_echoue_utilise_l_enregistrement(...): ...
 def test_aucune_reponse_leve_erreur(...): ...       # ErreurLLM
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Commit : `couche LLM avec mode secours`
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Commit : `couche LLM avec mode secours`
 
 ### Tâche 8 : Agents Sales et Customer Intelligence
 
