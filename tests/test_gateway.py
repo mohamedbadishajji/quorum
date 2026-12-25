@@ -243,6 +243,21 @@ def test_creer_alerte(conn, p):
     assert json.loads(alerte["contenu"])["raison"] == "phrase connue"
 
 
+def test_alerte_de_paiement_designe_la_conversation(conn, p, ouvrir, demander):
+    """Le conseiller doit savoir quel client est concerné."""
+    conversation = ouvrir()
+    demander("d1", conversation=conversation)
+    for demande_id in ("d1", "inconnue"):  # une demande inconnue n'empêche pas l'alerte
+        p.pour(Agent.SECURITY).executer(
+            "creer_alerte", regle=Regle.MONTANT, raison="prix faux", demande_id=demande_id
+        )
+    evenements = conn.execute(
+        "SELECT session_id, contenu FROM evenements WHERE type = 'alerte' ORDER BY numero"
+    ).fetchall()
+    assert [e["session_id"] for e in evenements] == [conversation[0], None]
+    assert json.loads(evenements[0]["contenu"])["demande_id"] == "d1"
+
+
 # --- Autorisation et paiement ---
 
 

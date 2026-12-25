@@ -159,7 +159,7 @@ def _bloquer(acces: Acces, demande: DemandePaiement, regle: Regle, raison: str) 
 
 
 def _alerter(acces: Acces, demande: DemandePaiement, regle: Regle, raison: str) -> None:
-    acces.executer("creer_alerte", regle=regle, raison=f"Demande {demande.id} : {raison}")
+    acces.executer("creer_alerte", regle=regle, raison=raison, demande_id=demande.id)
 
 
 def _decision(

@@ -284,9 +284,23 @@ class Passerelle:
         self._paiement_a_decider(demande_id)
         self._changer_statut(demande_id, StatutPaiement.BLOQUE)
 
-    def _creer_alerte(self, regle: Regle, raison: str, session_id: str | None = None) -> None:
+    def _creer_alerte(
+        self,
+        regle: Regle,
+        raison: str,
+        session_id: str | None = None,
+        demande_id: str | None = None,
+    ) -> None:
+        contenu = {"regle": regle, "raison": raison}
+        if demande_id is not None:
+            contenu["demande_id"] = demande_id
+            paiement = self._ligne(
+                "SELECT conversation_id FROM paiements WHERE demande_id = ?", demande_id
+            )
+            # Demande introuvable : l'alerte est créée quand même, sans conversation.
+            session_id = paiement["conversation_id"] if paiement else None
         evenement_id = self._evenement(
-            session_id, Agent.SECURITY, Agent.HUMAIN, "alerte", {"regle": regle, "raison": raison}
+            session_id, Agent.SECURITY, Agent.HUMAIN, "alerte", contenu
         )
         self._alerte(regle, evenement_id)
 
