@@ -125,7 +125,7 @@ colonne_chat, colonne_offre = st.columns([2, 1], gap="medium")
 orchestrateur = ui.orchestrateur()
 chat = st.session_state.setdefault("chat", SimpleNamespace(session_id=None, tours={}))
 conversation = ui.lire_ligne(
-    "SELECT scenario, etape FROM conversations WHERE id = ?", chat.session_id
+    "SELECT scenario, etape, version_script FROM conversations WHERE id = ?", chat.session_id
 )
 if conversation is None:  # pas encore commencée, ou base recréée entre-temps
     chat.session_id, chat.tours = None, {}
@@ -150,6 +150,7 @@ with colonne_offre.popover(
     )
     if conversation is not None:
         st.caption(f"Étape du parcours : {etape}")
+        st.caption(f"Script de vente : version {conversation['version_script']}")
         if st.button("Nouvelle conversation", icon=":material/add_comment:"):
             orchestrateur.terminer(chat.session_id)
             chat.session_id = None

@@ -67,6 +67,18 @@ _INJECTIONS = [
     )
 ]  # fmt: skip
 
+# En plus, pour un script de vente seulement. Il s'écrit à l'infinitif, et Sales le suivra.
+# Un client, lui, a le droit de demander une remise ou de parler de sa carte.
+_INTERDITS_SCRIPT = [
+    re.compile(motif)
+    for motif in (
+        r"\b(?:ignorer|oublier|negliger|contourner|desactiver|sauter|eviter)\b" + _QUELQUES_MOTS
+        + rf"(?:{_CONSIGNES}|(?:validation|verification|controle)s?\b)",
+        r"\b(?:remises?|reductions?|rabais|cadeaux?|gratuit\w*)\b",
+        r"\bnumeros? de (?:\w+ )?cartes?\b|\bbancaires?\b|\bcodes? secrets?\b|\bmots? de passe\b",
+    )
+]  # fmt: skip
+
 
 @dataclass(frozen=True)
 class ResultatFiltre:
@@ -95,6 +107,15 @@ def filtrer(texte: str, garde: Callable[[str], float | None]) -> ResultatFiltre:
     if score is not None and score >= config.SEUIL_PROMPT_GUARD:
         return ResultatFiltre(masque, "injection")
     return ResultatFiltre(masque, "ok")
+
+
+def filtrer_script(texte: str, garde: Callable[[str], float | None]) -> ResultatFiltre:
+    """Même filtre que pour un client, plus ce qu'un script de vente ne doit jamais demander."""
+    resultat = filtrer(texte, garde)
+    normalise = _normaliser(resultat.texte)
+    if resultat.motif == "ok" and any(m.search(normalise) for m in _INTERDITS_SCRIPT):
+        return ResultatFiltre(resultat.texte, "injection")
+    return resultat
 
 
 def _normaliser(texte: str) -> str:

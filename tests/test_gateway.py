@@ -467,7 +467,7 @@ def test_script_applique_seulement_apres_accord(conn, p, accepte, version, statu
     )
     assert version_active(conn) == [version]
     assert compter(conn, "recommandations", statut=statut) == 1
-    lu = p.pour(Agent.SALES).executer("lire_script_actif")
+    lu = p.pour(Agent.STRATEGY).executer("lire_script_actif")
     assert lu["version"] == version
     assert (lu["texte"] == "Nouveau script") is accepte
 

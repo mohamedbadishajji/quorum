@@ -191,10 +191,13 @@ def test_chiffres_du_recit_viennent_de_la_base(recit, lire):  # noqa: F811
     assert min(chiffres.values()) > 0
 
 
-def test_recit_annonce_ce_qui_n_est_pas_fini(recit):
-    """À retirer à la tâche 12, quand Business Strategy existera."""
-    en_construction = [e["agent"] for e in recit["etapes"] if e["preuve"].get("a_venir")]
-    assert en_construction == ["strategy"]
+def test_recit_montre_la_vraie_recommandation(recit):
+    """La même que celle du dashboard, et plus rien d'annoncé pour plus tard."""
+    strategy = etape(recit, Agent.STRATEGY)
+    reco = json.loads((config.DOSSIER_REPONSES / "strategy" / "demo.json").read_text("utf-8"))
+    assert reco["proposition"] in dict(strategy["preuve"]["fiche"]).values()
+    assert "proposera" not in strategy["texte"]
+    assert "Exemple" in strategy["texte"], "sur une base vide, ce n'est pas un résultat réel"
 
 
 def test_accueil_garde_les_limites_et_le_mode(recit):

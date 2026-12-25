@@ -1,7 +1,8 @@
-"""Page Dashboard : indicateurs de Financial Analyst, scène 3D, graphiques et journal."""
+"""Page Dashboard : indicateurs, scène 3D, graphiques, recommandations et journal."""
 
 from collections.abc import Iterable
 from contextlib import closing
+from types import SimpleNamespace
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -10,7 +11,8 @@ from agents.financial_analyst import calculer
 from core import config, scene, ui
 from core.db import connecter
 from core.gateway import Passerelle
-from core.schemas import Agent, Indicateurs, Sentiment
+from core.llm import ErreurLLM
+from core.schemas import Agent, Indicateurs, Sentiment, VersionScript
 
 # Une seule couleur par graphique : les noms sont écrits sur l'axe. Contrastes vérifiés.
 VERT = "#00897b"
@@ -20,6 +22,12 @@ COULEURS_SENTIMENTS = {
     Sentiment.NEGATIF: "#b85c14",
 }
 NB_EVENEMENTS = 200
+SANS_REPONSE = {
+    "enregistre": "Mode sans internet : une seule recommandation est préparée, et elle ne"
+    " correspond plus au script ou aux chiffres actuels.",
+    "reel": "Business Strategy n'a pas donné de réponse utilisable. Réessayez dans un instant.",
+}
+ATTENTE = "Business Strategy lit les chiffres…"
 TOUS = "Tous"
 
 
@@ -27,10 +35,12 @@ TOUS = "Tous"
 
 
 # Change quand un indicateur a pu changer. Les lignes de ces tables ne sont jamais modifiées,
-# sauf le statut d'un paiement. L'identifiant repère une base recréée.
+# sauf le statut d'un paiement ou d'un script, et une nouvelle version archive l'ancienne.
+# L'identifiant repère une base recréée.
 VERSION_DES_CHIFFRES = """
 SELECT (SELECT MIN(id) FROM conversations), (SELECT COUNT(*) FROM conversations),
        (SELECT COUNT(*) FROM analyses), (SELECT COUNT(*) FROM alertes),
+       (SELECT COUNT(*) FROM scripts_vente),
        (SELECT group_concat(statut) FROM (SELECT statut FROM paiements ORDER BY demande_id))
 """
 
@@ -59,9 +69,9 @@ def indicateurs_a_jour() -> Indicateurs:
 
 
 @st.fragment(run_every=ui.RAFRAICHISSEMENT_S)
-def surveiller(affiche: str | None) -> None:
-    """Redessine la page dès qu'un agent agit : vente, alerte ou message."""
-    if dernier_evenement() != affiche:
+def surveiller(affiche: str | None, en_cours: bool) -> None:
+    """Redessine la page dès qu'un agent agit : vente, alerte, message ou recommandation."""
+    if dernier_evenement() != affiche or demande.en_cours != en_cours:
         st.rerun()
 
 
@@ -106,10 +116,10 @@ def afficher_chiffres(i: Indicateurs) -> None:
 # --- Graphiques ---
 
 
-def tracer(figure: go.Figure, nom: str, hauteur: int, bas: int = 0) -> None:
+def tracer(figure: go.Figure, nom: str, hauteur: int, bas: int = 0, droite: int = 36) -> None:
     figure.update_layout(
         height=hauteur,
-        margin={"l": 0, "r": 36, "t": 0, "b": bas},
+        margin={"l": 0, "r": droite, "t": 0, "b": bas},
         font={"family": "Source Sans, sans-serif", "size": 16},
         xaxis={"visible": False, "fixedrange": True},
         yaxis={
@@ -117,6 +127,7 @@ def tracer(figure: go.Figure, nom: str, hauteur: int, bas: int = 0) -> None:
             "autorange": "reversed",
             "automargin": True,
             "ticksuffix": "  ",
+            "tickfont": {"size": 14},  # « En attente de confirmation » tient en 360 px de large
         },
         transition={"duration": 500, "easing": "cubic-in-out"},
         # Fonds transparents : `page.css` donne la couleur des textes, de jour comme de nuit.
@@ -168,10 +179,17 @@ def afficher_satisfaction(i: Indicateurs) -> None:
     figure.update_layout(
         barmode="stack",
         bargap=0.2,
-        legend={"orientation": "h", "y": -0.2, "yanchor": "top", "x": 0, "traceorder": "normal"},
+        legend={
+            "orientation": "h",
+            "y": -0.2,
+            "yanchor": "top",
+            "x": 0,
+            "traceorder": "normal",
+            "font": {"size": 14},  # tient sur une ligne en 360 px de large
+        },
     )
     figure.update_yaxes(visible=False)
-    tracer(figure, "satisfaction", 84, bas=44)
+    tracer(figure, "satisfaction", 84, bas=44, droite=0)
 
 
 def carte(colonne, nom: str, titre: str, legende: str):
@@ -226,6 +244,92 @@ def afficher_graphiques(i: Indicateurs) -> None:
             barres("alertes", alertes, "alertes")
         else:
             st.info("Aucune alerte.")
+
+
+# --- Boucle d'amélioration ---
+
+
+def situation() -> tuple:
+    """Change avec les chiffres, le script ou les recommandations.
+
+    Un échec ne vaut que pour une situation. L'effacer dès le premier affichage ne marche
+    pas : la page se redessine seule juste après, et personne n'aurait le temps de le lire.
+    """
+    nombre = ui.lire_ligne("SELECT COUNT(*) FROM recommandations")
+    return (*ui.lire_ligne(VERSION_DES_CHIFFRES), *nombre)
+
+
+def demander_recommandation() -> None:
+    """Aucune commande Streamlit ici : un deuxième clic pourrait couper l'appel au modèle."""
+    demande.en_cours, demande.echec = True, None
+    try:
+        ui.orchestrateur().demander_recommandation()
+    except ErreurLLM:
+        demande.echec = situation()
+    finally:
+        demande.en_cours = False
+
+
+def afficher_recommandations() -> None:
+    recommandations = ui.recommandations()
+    if any(r["a_valider"] for r in recommandations):
+        with st.container(key="decider"):
+            st.page_link(
+                "pages/2_Validation.py",
+                label="Décider sur la page Validation",
+                icon=":material/verified_user:",
+            )
+    elif demande.en_cours:
+        # Streamlit relance la page sans attendre l'appel en cours : pas de deuxième bouton.
+        st.info(ATTENTE, icon=":material/hourglass_top:")
+    elif st.button("Demander une recommandation", icon=":material/lightbulb:", type="primary"):
+        with st.spinner(ATTENTE):
+            demander_recommandation()
+        st.rerun()
+    if demande.echec == situation():
+        st.warning(SANS_REPONSE[config.MODE_LLM])
+    if not recommandations:
+        return
+    derniere, *anciennes = recommandations
+    ui.badge_recommandation(derniere)
+    ui.detail_recommandation(derniere)
+    if anciennes:
+        with st.expander(f"Recommandations précédentes ({len(anciennes)})"):
+            for r in anciennes:
+                ui.badge_recommandation(r)
+                st.text(r["proposition"])
+
+
+def afficher_version(v: VersionScript) -> None:
+    nom = f"Version {v.version}{', active' if v.active else ''}"
+    if v.taux_conversion is None:
+        st.progress(0, f"{nom} : pas encore utilisée")
+        return
+    ventes = f"{v.ventes} vente{'s' if v.ventes > 1 else ''}"
+    conversations = f"{v.conversations} conversation{'s' if v.conversations > 1 else ''}"
+    st.progress(
+        v.taux_conversion,
+        f"{nom} : {pourcentage(v.taux_conversion)}, {ventes} sur {conversations}",
+    )
+
+
+def afficher_amelioration(i: Indicateurs) -> None:
+    gauche, droite = st.columns([3, 2], gap="medium")
+    with carte(
+        gauche,
+        "strategie",
+        "Améliorer le script de vente",
+        "Business Strategy lit les chiffres, jamais les paroles des clients. Un humain décide.",
+    ):
+        afficher_recommandations()
+    with carte(
+        droite,
+        "versions",
+        "Conversion par version du script",
+        "Données simulées : cette comparaison montre le mécanisme, elle ne prouve pas un gain.",
+    ):
+        for version in i.par_version:
+            afficher_version(version)
 
 
 # --- Tableau et journal ---
@@ -296,7 +400,9 @@ ui.entete(
     [Agent.ANALYST, Agent.PAYMENT],
 )
 ui.orchestrateur()  # crée la base au premier lancement
-evenement = dernier_evenement()
+# Un objet simple : `st.session_state` peut interrompre la page pendant un double clic.
+demande = st.session_state.setdefault("demande", SimpleNamespace(en_cours=False, echec=None))
+evenement, en_cours = dernier_evenement(), demande.en_cours
 indicateurs = indicateurs_a_jour()
 if indicateurs.par_jour:
     vue, chiffres = st.columns([7, 2], gap="medium")
@@ -316,9 +422,10 @@ if indicateurs.par_jour:
     with chiffres:
         afficher_chiffres(indicateurs)
     afficher_graphiques(indicateurs)
+    afficher_amelioration(indicateurs)
 else:
     st.info("Aucune conversation pour l'instant. Ouvrez la page Client pour en commencer une.")
     afficher_chiffres(indicateurs)
 with st.container(key="panneau_journal"):
     afficher_journal()
-surveiller(evenement)
+surveiller(evenement, en_cours)

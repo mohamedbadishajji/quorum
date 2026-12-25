@@ -14,13 +14,15 @@ from core.schemas import Agent, Formation, ModePaiement, ReponseSales
 ROLES = {"client": "user", "sales": "assistant"}
 
 
-def repondre(acces: Acces, historique: list[dict], cles: list[str]) -> ReponseLLM:
+def repondre(
+    acces: Acces, session_id: str, historique: list[dict], cles: list[str]
+) -> ReponseLLM:
     """Répond au dernier message de `historique`, une liste de {"auteur", "texte"}.
 
     Les messages doivent déjà être passés par le filtre de Security.
     """
     catalogue = acces.executer("lire_catalogue")
-    script = acces.executer("lire_script_actif")
+    script = acces.executer("lire_script", session_id=session_id)
     systeme = "\n\n".join((
         charger_prompt("sales"),
         "# Catalogue\n\n" + "\n".join(_presenter(f) for f in catalogue),

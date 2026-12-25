@@ -39,14 +39,14 @@ from core.schemas import (
 )
 
 DROITS: dict[Agent, frozenset[str]] = {
-    Agent.SALES: frozenset({"lire_catalogue", "lire_script_actif", "demander_paiement"}),
+    Agent.SALES: frozenset({"lire_catalogue", "lire_script", "demander_paiement"}),
     Agent.INTELLIGENCE: frozenset({"lire_conversation", "ecrire_analyse"}),
     Agent.PAYMENT: frozenset({"consommer_autorisation", "enregistrer_resultat"}),
     Agent.ANALYST: frozenset({"lire_donnees"}),
-    Agent.STRATEGY: frozenset({"lire_objections", "ecrire_recommandation"}),
+    Agent.STRATEGY: frozenset({"lire_objections", "lire_script_actif", "ecrire_recommandation"}),
     Agent.SECURITY: frozenset({
         "compter_tentatives", "creer_autorisation", "creer_validation",
-        "bloquer_demande", "creer_alerte",
+        "bloquer_demande", "bloquer_recommandation", "creer_alerte",
     }),
     Agent.HUMAIN: frozenset({"trancher_validation"}),
     Agent.ORCHESTRATEUR: frozenset({"creer_conversation", "changer_etape", "ecrire_message"}),
@@ -195,8 +195,16 @@ class Passerelle:
     def _lire_catalogue(self) -> list[Formation]:
         return list(config.CATALOGUE.values())
 
-    def _lire_script_actif(self) -> dict:
-        return dict(self._ligne("SELECT version, texte FROM scripts_vente WHERE statut = 'actif'"))
+    def _lire_script(self, session_id: str) -> dict:
+        """Script de la conversation. Elle garde sa version, même si une autre devient active."""
+        script = self._ligne(
+            "SELECT s.version, s.texte FROM conversations c"
+            " JOIN scripts_vente s ON s.version = c.version_script WHERE c.id = ?",
+            session_id,
+        )
+        if script is None:
+            raise OperationInvalide("conversation inconnue")
+        return dict(script)
 
     def _demander_paiement(
         self, session_id: str, demande: DemandePaiement, resultat_simule: StatutPaiement
@@ -273,6 +281,12 @@ class Passerelle:
             element_id,
         ) is None:  # fmt: skip
             raise OperationInvalide("aucun script à valider dans cette recommandation")
+        elif self._ligne(
+            "SELECT 1 FROM validations v JOIN recommandations r ON r.id = v.element_id"
+            " WHERE v.type = 'script' AND v.decision IS NULL AND r.statut = 'proposee'"
+        ):  # fmt: skip
+            # Acceptés l'un après l'autre, le deuxième effacerait le premier sans le dire.
+            raise OperationInvalide("un autre script attend déjà une décision")
         validation_id = uuid4().hex
         self._conn.execute(
             "INSERT INTO validations (id, type, element_id, creee_le) VALUES (?, ?, ?, ?)",
@@ -283,6 +297,15 @@ class Passerelle:
     def _bloquer_demande(self, demande_id: str) -> None:
         self._paiement_a_decider(demande_id)
         self._changer_statut(demande_id, StatutPaiement.BLOQUE)
+
+    def _bloquer_recommandation(self, recommandation_id: str, raison: str) -> None:
+        """`raison` est gardée dans le journal, puis affichée par les pages."""
+        bloquees = self._conn.execute(
+            "UPDATE recommandations SET statut = 'bloquee' WHERE id = ? AND statut = 'proposee'",
+            (recommandation_id,),
+        )
+        if bloquees.rowcount == 0:
+            raise OperationInvalide("recommandation inconnue ou déjà traitée")
 
     def _creer_alerte(
         self,
@@ -387,6 +410,9 @@ class Passerelle:
         nombres = {ligne["categorie"]: ligne["nombre"] for ligne in lignes}
         return {categorie: nombres.get(categorie, 0) for categorie in Objection}
 
+    def _lire_script_actif(self) -> dict:
+        return dict(self._ligne("SELECT version, texte FROM scripts_vente WHERE statut = 'actif'"))
+
     def _ecrire_recommandation(self, recommandation: Recommandation) -> str:
         r = recommandation
         recommandation_id = uuid4().hex
@@ -424,11 +450,12 @@ class Passerelle:
         return {"type": validation["type"], "element_id": element_id}
 
     def _trancher_script(self, recommandation_id: str, accepte: bool) -> None:
-        self._conn.execute(
-            "UPDATE recommandations SET statut = ? WHERE id = ?",
+        tranchees = self._conn.execute(
+            "UPDATE recommandations SET statut = ? WHERE id = ? AND statut = 'proposee'",
             ("acceptee" if accepte else "refusee", recommandation_id),
         )
-        if accepte:
+        # Un script bloqué par Security entre-temps n'est jamais activé.
+        if accepte and tranchees.rowcount == 1:
             self._conn.execute("UPDATE scripts_vente SET statut = 'archive' WHERE statut = 'actif'")
             self._conn.execute(
                 "INSERT INTO scripts_vente (version, texte, statut)"

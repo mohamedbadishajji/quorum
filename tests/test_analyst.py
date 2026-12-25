@@ -207,6 +207,17 @@ def test_une_seule_version_du_script(conn, p, ouvrir, vendre, analyser):
     assert (v2.paiements["reussi"], v1.paiements["reussi"]) == (1, 0)
     assert (toutes.interactions, toutes.taux_conversion) == (2, 0.5)
     assert indicateurs(conn, version_script=9).taux_conversion is None
+    assert [v.model_dump() for v in toutes.par_version] == [
+        {"version": 1, "active": False, "conversations": 1, "ventes": 0, "taux_conversion": 0.0},
+        {"version": 2, "active": True, "conversations": 1, "ventes": 1, "taux_conversion": 1.0},
+    ]
+    assert v2.par_version == toutes.par_version[1:]
+
+
+def test_version_sans_conversation(conn):
+    """Juste après l'accord d'un humain, la nouvelle version n'a encore servi à personne."""
+    (version,) = indicateurs(conn).par_version
+    assert (version.version, version.conversations, version.taux_conversion) == (1, 0, None)
 
 
 def test_alerte_hors_conversation_comptee(conn, p):

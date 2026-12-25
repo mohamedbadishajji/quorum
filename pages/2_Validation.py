@@ -1,4 +1,7 @@
-"""Page Validation : un humain accepte ou refuse les paiements sensibles et voit les alertes."""
+"""Page Validation : un humain décide pour les paiements sensibles et les scripts de vente.
+
+Il voit aussi les alertes de sécurité.
+"""
 
 import hmac
 
@@ -9,6 +12,12 @@ from core.gateway import OperationInvalide
 from core.schemas import Agent, ModePaiement
 
 NB_ALERTES = 10
+ANNONCES = {
+    ("paiement", "accepte"): "Demande acceptée.",
+    ("paiement", "refuse"): "Demande refusée.",
+    ("script", "accepte"): "Script accepté. Il servira aux prochaines conversations.",
+    ("script", "refuse"): "Script refusé. Rien ne change.",
+}
 
 
 def demander_le_code() -> None:
@@ -40,9 +49,20 @@ def trancher(validation_id: str, accepte: bool) -> None:
         st.session_state.annonce = "Cette demande n'existe plus."
         return
     # Un autre conseiller a pu répondre avant : on annonce la décision enregistrée.
-    ligne = ui.lire_ligne("SELECT decision FROM validations WHERE id = ?", validation_id)
-    decision = "acceptée" if ligne["decision"] == "accepte" else "refusée"
-    st.session_state.annonce = f"Demande {decision}."
+    ligne = ui.lire_ligne("SELECT type, decision FROM validations WHERE id = ?", validation_id)
+    st.session_state.annonce = ANNONCES[ligne["type"], ligne["decision"]]
+
+
+def boutons(validation_id: str) -> None:
+    with st.container(horizontal=True, horizontal_alignment="right"):
+        for libelle, accepte in (("Refuser", False), ("Accepter", True)):
+            st.button(
+                libelle,
+                key=f"{libelle.lower()}_{validation_id}",
+                type="primary" if accepte else "secondary",
+                on_click=trancher,
+                args=(validation_id, accepte),
+            )
 
 
 def afficher_demandes() -> None:
@@ -62,22 +82,49 @@ def afficher_demandes() -> None:
         st.info("Aucune demande en attente.")
     for demande in demandes:
         with st.container(key=f"relief_demande_{demande['id']}"):
-            details, boutons = st.columns([3, 2], vertical_alignment="center")
+            details, choix = st.columns([3, 2], vertical_alignment="center")
             en_3_fois = demande["mode_paiement"] == ModePaiement.TROIS_FOIS
             details.markdown(
                 f"**{config.CATALOGUE[demande['formation_id']].titre}**,"
                 f" {ui.dt(demande['montant'])} {'en 3 fois' if en_3_fois else 'en une fois'}"
             )
             details.caption(f"{demande['nom']}, le {ui.date_heure(demande['creee_le'])}")
-            with boutons.container(horizontal=True, horizontal_alignment="right"):
-                for libelle, accepte in (("Refuser", False), ("Accepter", True)):
-                    st.button(
-                        libelle,
-                        key=f"{libelle.lower()}_{demande['id']}",
-                        type="primary" if accepte else "secondary",
-                        on_click=trancher,
-                        args=(demande["id"], accepte),
-                    )
+            with choix:
+                boutons(demande["id"])
+
+
+def afficher_script(titre: str, texte: str, autre: str, cle: str) -> None:
+    """Un script ligne par ligne. Celles qui n'existent pas dans l'autre sont colorées."""
+    st.caption(titre)
+    communes = set(autre.splitlines())
+    with st.container(gap="xsmall"):
+        for n, ligne in enumerate(texte.splitlines()):
+            with st.container(key=f"{cle}_{'garde' if ligne in communes else 'change'}_{n}"):
+                st.text(ligne)
+
+
+def afficher_scripts() -> None:
+    scripts = [r for r in ui.recommandations() if r["a_valider"]]
+    st.subheader(f"Script de vente à valider ({len(scripts)})")
+    st.caption(
+        "Business Strategy propose, Security filtre, un humain décide. Le script accepté"
+        " remplace l'ancien pour les prochaines conversations."
+    )
+    if not scripts:
+        st.info("Aucun script en attente.")
+        return
+    actif = ui.lire_ligne("SELECT version, texte FROM scripts_vente WHERE statut = 'actif'")
+    for r in scripts:
+        with st.container(key=f"panneau_script_{r['id']}"):
+            ui.detail_recommandation(r)
+            avant, apres = st.columns(2, gap="medium")
+            with avant:
+                titre = f"Script actuel, version {actif['version']}"
+                afficher_script(titre, actif["texte"], r["script_propose"], "retire")
+            with apres:
+                afficher_script("Script proposé", r["script_propose"], actif["texte"], "ajoute")
+            st.caption("Les lignes colorées changent.")
+            boutons(r["validation_id"])
 
 
 def afficher_alertes() -> None:
@@ -113,6 +160,7 @@ def suivi() -> None:
     if annonce := st.session_state.pop("annonce", None):
         st.toast(annonce)
     afficher_demandes()
+    afficher_scripts()
     with st.container(key="panneau_alertes"):
         afficher_alertes()
 

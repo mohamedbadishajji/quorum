@@ -1,0 +1,7 @@
+{
+  "cible": "script",
+  "constat": "Le prix est l'objection la plus fréquente des clients. Pourtant, le script version 1 n'annonce pas le paiement en plusieurs fois.",
+  "proposition": "Annoncer le paiement en 3 fois sans supplément en même temps que le prix.",
+  "indicateur_justificatif": "Première objection des clients : le prix",
+  "script_propose": "1. Accueillir le client et lui demander son objectif.\n2. Présenter la formation qui correspond à cet objectif, avec son prix total, et annoncer tout de suite le paiement en 3 fois sans supplément.\n3. Répondre à ses questions et à ses objections.\n4. Quand il est d'accord, lui proposer de passer au paiement."
+}

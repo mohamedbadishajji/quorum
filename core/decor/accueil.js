@@ -42,7 +42,6 @@ const PREUVES = {
   demande: (texte) => creer("div", "demande", [creer("p", "", texte), creer("span", "badge", "En attente d'un humain")]),
   echeances: (parts) => creer("ol", "echeances", parts.map(([montant, jour]) => creer("li", "", [creer("strong", "", montant), creer("span", "", jour)]))),
   chiffres: (lignes) => creer("dl", "chiffres", lignes.map(([nom, nombre]) => creer("div", "", [creer("dd", "", nombre.toLocaleString("fr-FR")), creer("dt", "", nom)]))),
-  a_venir: (texte) => creer("p", "badge", texte),
 };
 
 class Recit {

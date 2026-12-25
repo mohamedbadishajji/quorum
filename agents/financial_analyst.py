@@ -10,7 +10,16 @@ from datetime import date, timedelta
 from enum import StrEnum
 
 from core.gateway import Acces
-from core.schemas import Indicateurs, Interet, Jour, Objection, Regle, Sentiment, StatutPaiement
+from core.schemas import (
+    Indicateurs,
+    Interet,
+    Jour,
+    Objection,
+    Regle,
+    Sentiment,
+    StatutPaiement,
+    VersionScript,
+)
 
 # ?1 est la version du script de vente. Vide, elle garde toutes les conversations.
 VERSION = "(?1 IS NULL OR c.version_script = ?1)"
@@ -56,6 +65,15 @@ LEFT JOIN conversations c ON c.id = e.session_id
 WHERE {VERSION} GROUP BY a.regle
 """
 
+# LEFT JOIN : une version toute neuve apparaît avec 0 conversation.
+VERSIONS = """
+SELECT s.version, s.statut = 'actif' AS active, COUNT(DISTINCT c.id) AS conversations,
+       COUNT(DISTINCT p.conversation_id) AS ventes
+FROM scripts_vente s LEFT JOIN conversations c ON c.version_script = s.version
+LEFT JOIN paiements p ON p.conversation_id = c.id AND p.statut = 'reussi'
+WHERE (?1 IS NULL OR s.version = ?1) GROUP BY s.version ORDER BY s.version
+"""
+
 
 def calculer(acces: Acces, version_script: int | None = None) -> Indicateurs:
     """Calcule tous les indicateurs, ou ceux d'une seule version du script de vente.
@@ -77,15 +95,23 @@ def calculer(acces: Acces, version_script: int | None = None) -> Indicateurs:
     return Indicateurs(
         interactions=total,
         interesses=sum(c["interet"] in (Interet.FORT, Interet.MOYEN) for c in conversations),
-        taux_conversion=sum(c["convertie"] for c in conversations) / total if total else None,
+        taux_conversion=_part(sum(c["convertie"] for c in conversations), total),
         objections=repartir(Objection, OBJECTIONS),
         paiements=repartir(StatutPaiement, PAIEMENTS),
         revenu_encaisse=sum(v["encaisse"] for v in ventes.values()),
         revenu_engage=sum(v["engage"] for v in ventes.values()),
         satisfaction=_completer(Sentiment, Counter(c["sentiment"] for c in conversations)),
         alertes=repartir(Regle, ALERTES),
+        par_version=[
+            VersionScript(**v, taux_conversion=_part(v["ventes"], v["conversations"]))
+            for v in lire(VERSIONS)
+        ],
         par_jour=_par_jour(Counter(date.fromisoformat(c["jour"]) for c in conversations), ventes),
     )
+
+
+def _part(nombre: int, total: int) -> float | None:
+    return nombre / total if total else None
 
 
 def _completer(categories: Iterable[StrEnum], nombres: dict) -> dict:

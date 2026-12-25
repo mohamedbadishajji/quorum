@@ -34,6 +34,7 @@ def raconter() -> dict:
     """Le récit suit le client 1. Rien n'y est inventé : tout vient de la démo et de la base."""
     offre = reponse("sales/client1_2.json")
     analyse = reponse("customer_intelligence/client1_objection.json")
+    conseil = reponse("strategy/demo.json")
     formation = config.CATALOGUE[offre["formation_id"]]
     parts = calculer_echeances(formation.prix, ModePaiement.TROIS_FOIS, date.today())
     # Des comptes simples, lus sans remplir le journal : le vrai calcul est sur le dashboard.
@@ -101,9 +102,15 @@ def raconter() -> dict:
         (
             Agent.STRATEGY,
             "Apprendre des refus",
-            "Business Strategy lira les chiffres, jamais les paroles des clients, et proposera"
-            " un meilleur script de vente. Un humain l'acceptera ou le refusera.",
-            {"a_venir": "Prochaine étape du prototype"},
+            "Business Strategy lit les chiffres, jamais les paroles des clients, et propose un"
+            " meilleur script de vente. Security le filtre, puis un humain décide. Exemple de"
+            " conseil :",
+            {
+                "fiche": [
+                    ("Indicateur", conseil["indicateur_justificatif"]),
+                    ("Proposition", conseil["proposition"]),
+                ]
+            },
         ),
     ]
     return {

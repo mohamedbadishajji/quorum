@@ -13,7 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from agents import customer_intelligence, payment, sales, security
+from agents import customer_intelligence, financial_analyst, payment, sales, security, strategy
 from core import config, llm
 from core.gateway import OperationInvalide, Passerelle
 from core.llm import ErreurLLM, ReponseLLM
@@ -22,6 +22,8 @@ from core.schemas import (
     Decision,
     DemandePaiement,
     Etape,
+    Indicateurs,
+    Objection,
     Regle,
     StatutPaiement,
 )
@@ -83,6 +85,10 @@ REPONSES_FILTRE = {
         f"Votre message est trop long : {config.LONGUEUR_MAX} caractères au maximum."
         " Pouvez-vous le raccourcir ?"
     ),
+}
+BLOCAGES_SCRIPT = {
+    "injection": "le script ressemble à une manipulation ou demande une action interdite",
+    "trop_long": f"le script est trop long, {config.LONGUEUR_MAX} caractères au maximum",
 }
 REPONSES_ETAPE = dict.fromkeys(
     (Etape.PAIEMENT_DEMANDE, Etape.ATTENTE_VALIDATION, Etape.PAIEMENT_EN_COURS),
@@ -158,6 +164,7 @@ class Orchestrateur:
         try:
             reponse = sales.repondre(
                 self._acces[Agent.SALES],
+                session_id,
                 self._messages(session_id),
                 self._cles(session_id, "message", f"defaut_{etape}"),
             )
@@ -213,6 +220,79 @@ class Orchestrateur:
     def terminer(self, session_id: str) -> None:
         """Le client part sans acheter."""
         self._conclure(session_id, Etape.ABANDON)
+
+    def demander_recommandation(self) -> str:
+        """Demande une amélioration à Business Strategy. Renvoie l'identifiant du conseil.
+
+        Rien ne change sans l'accord d'un humain. Tant qu'un script attend sa décision,
+        c'est lui qui est renvoyé : un double clic n'en demande pas un deuxième.
+        """
+        if attente := self._script_en_attente():
+            return attente
+        indicateurs = financial_analyst.calculer(self._acces[Agent.ANALYST])
+        if not indicateurs.interactions:
+            raise ErreurLLM("aucune conversation à analyser")
+        actif = self._script_actif()
+        acces = self._acces[Agent.STRATEGY]
+        try:
+            reponse = strategy.recommander(
+                acces, indicateurs, self._cles_strategy(indicateurs, actif["version"])
+            )
+            # Le modèle met plusieurs secondes : une autre page a pu demander la même chose.
+            if attente := self._script_en_attente():
+                return attente
+            if self._script_actif()["version"] != actif["version"]:
+                raise ErreurLLM("le script a changé pendant la réponse")
+        except ErreurLLM:
+            self._passerelle.journaliser(
+                None, Agent.STRATEGY, Agent.ORCHESTRATEUR, "recommandation_impossible",
+                {"version": actif["version"]},
+            )  # fmt: skip
+            raise
+
+        # Ce script deviendra une consigne de Sales : Security le lit avant l'humain.
+        propose = (reponse.objet.script_propose or "").strip()
+        if propose == actif["texte"].strip():
+            propose = ""  # rien ne change : rien à valider
+        filtre = security.filtrer_script(propose, self._garde)
+        script = None if filtre.motif == "vide" else filtre.texte
+        recommandation_id = acces.executer(
+            "ecrire_recommandation",
+            recommandation=reponse.objet.model_copy(update={"script_propose": script}),
+        )
+        self._passerelle.journaliser(
+            None, Agent.STRATEGY, Agent.ORCHESTRATEUR, "reponse_strategy",
+            {
+                "recommandation_id": recommandation_id,
+                "source": reponse.source,
+                "modele": reponse.modele,
+                "version": actif["version"],
+            },
+        )  # fmt: skip
+        verifier = self._acces[Agent.SECURITY].executer
+        if filtre.motif == "ok":
+            try:
+                verifier("creer_validation", type="script", element_id=recommandation_id)
+            except OperationInvalide:  # une autre page est passée devant à l'instant
+                verifier(
+                    "bloquer_recommandation",
+                    recommandation_id=recommandation_id,
+                    raison="un autre script attendait déjà une décision",
+                )
+                return self._script_en_attente() or recommandation_id
+        elif script is not None:
+            verifier(
+                "bloquer_recommandation",
+                recommandation_id=recommandation_id,
+                raison=BLOCAGES_SCRIPT[filtre.motif],
+            )
+            if filtre.motif == "injection":
+                verifier(
+                    "creer_alerte",
+                    regle=Regle.INJECTION,
+                    raison="script de vente bloqué par le filtre",
+                )
+        return recommandation_id
 
     # --- Suites d'une réponse de Sales ---
 
@@ -357,7 +437,8 @@ class Orchestrateur:
         Celle d'un scénario sert seulement si le client a écrit exactement les messages
         prévus. Sinon, « je ne veux pas acheter » recevrait la réponse qui fait payer.
         """
-        scenario = self._conversation(session_id)["scenario"]
+        conversation = self._conversation(session_id)
+        scenario = conversation["scenario"]
         prevus = SCENARIOS.get(scenario, [])
         ecrits = [m["texte"] for m in self._messages(session_id) if m["auteur"] == "client"]
         if moment == "fin":
@@ -366,7 +447,37 @@ class Orchestrateur:
             suivi = ecrits == prevus[: len(ecrits)]
         if not prevus or not suivi:
             return [defaut]
-        return [f"{scenario}_{len(ecrits) if moment == 'message' else moment}", defaut]
+        cle = f"{scenario}_{len(ecrits) if moment == 'message' else moment}"
+        if cle in ("client1_1", "client3_1"):
+            # Même premier message : la réponse suit ce que demande le script de la conversation.
+            script = self._conn.execute(
+                "SELECT texte FROM scripts_vente WHERE version = ?",
+                (conversation["version_script"],),
+            ).fetchone()
+            cle = "client3_1" if "3 fois" in script["texte"] else "client1_1"
+        return [cle, defaut]
+
+    def _cles_strategy(self, indicateurs: Indicateurs, version: int) -> list[str]:
+        """La recommandation préparée sert seulement si elle est vraie.
+
+        Elle dit que le prix est la première objection et que le script n'en tient pas compte.
+        """
+        prix = indicateurs.objections[Objection.PRIX]
+        autres = (n for o, n in indicateurs.objections.items() if o != Objection.PRIX)
+        return ["demo"] if version == 1 and prix > max(autres) else []
+
+    def _script_actif(self) -> sqlite3.Row:
+        return self._conn.execute(
+            "SELECT version, texte FROM scripts_vente WHERE statut = 'actif'"
+        ).fetchone()
+
+    def _script_en_attente(self) -> str | None:
+        """Recommandation dont le script attend la décision d'un humain."""
+        ligne = self._conn.execute(
+            "SELECT r.id FROM validations v JOIN recommandations r ON r.id = v.element_id"
+            " WHERE v.type = 'script' AND v.decision IS NULL AND r.statut = 'proposee'"
+        ).fetchone()
+        return ligne and ligne["id"]
 
     # --- Lecture et écriture ---
 
@@ -389,7 +500,8 @@ class Orchestrateur:
 
     def _conversation(self, session_id: str) -> sqlite3.Row:
         conversation = self._conn.execute(
-            "SELECT client_id, etape, scenario FROM conversations WHERE id = ?", (session_id,)
+            "SELECT client_id, etape, scenario, version_script FROM conversations WHERE id = ?",
+            (session_id,),
         ).fetchone()
         if conversation is None:
             raise OperationInvalide("conversation inconnue")

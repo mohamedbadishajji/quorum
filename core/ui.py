@@ -11,7 +11,7 @@ from core.db import connecter, initialiser
 from core.orchestrator import Orchestrateur
 from core.schemas import Agent, Interet, Objection, Regle, Sentiment, StatutPaiement
 
-NOM = "The Autonomous FinTech Team"
+NOM = "Quorum"
 RAFRAICHISSEMENT_S = 2
 MENU = (
     ("app.py", "Accueil", ":material/home:"),
@@ -28,6 +28,18 @@ STATUTS = {
     StatutPaiement.REFUSE: ("Refusé", "red"),
     StatutPaiement.BLOQUE: ("Bloqué par Security", "red"),
 }
+STATUTS_RECOMMANDATION = {
+    "a_valider": ("En attente de validation", "orange"),
+    "proposee": ("Conseil à étudier", "blue"),
+    "acceptee": ("Script appliqué", "green"),
+    "refusee": ("Refusé par un humain", "red"),
+    "bloquee": ("Bloqué par Security", "red"),
+}
+CHAMPS_RECOMMANDATION = (
+    ("Constat", "constat"),
+    ("Proposition", "proposition"),
+    ("Indicateur utilisé", "indicateur_justificatif"),
+)
 REGLES = {
     Regle.DROITS: "Action interdite",
     Regle.MONTANT: "Montant modifié",
@@ -67,7 +79,8 @@ ACTIONS = {
     "changer_etape": "Étape changée",
     "ecrire_message": "Message écrit",
     "lire_catalogue": "Catalogue lu",
-    "lire_script_actif": "Script lu",
+    "lire_script": "Script lu",
+    "lire_script_actif": "Script actif lu",
     "lire_conversation": "Conversation lue",
     "ecrire_analyse": "Analyse enregistrée",
     "reponse_sales": "Réponse de Sales",
@@ -85,6 +98,9 @@ ACTIONS = {
     "lire_donnees": "Données lues",
     "lire_objections": "Objections lues",
     "ecrire_recommandation": "Recommandation écrite",
+    "bloquer_recommandation": "Script bloqué",
+    "reponse_strategy": "Réponse de Strategy",
+    "recommandation_impossible": "Recommandation impossible",
     "action_refusee": "Action refusée",
     "action_echouee": "Action échouée",
     "transition_refusee": "Changement d'étape refusé",
@@ -156,6 +172,41 @@ def badge_source(source: str | None) -> None:
         st.badge("mode secours", icon=":material/sync_problem:", color="orange")
     elif source == "enregistre":
         st.badge("réponse enregistrée", icon=":material/save:", color="gray")
+
+
+def recommandations() -> list[sqlite3.Row]:
+    """Conseils de Business Strategy, du plus récent au plus ancien, avec leur validation."""
+    return lire(
+        "SELECT r.*, v.id AS validation_id, e.contenu ->> 'source' AS source,"
+        " e.contenu ->> 'version' AS version, b.contenu ->> 'raison' AS raison,"
+        " r.statut = 'proposee' AND v.id IS NOT NULL AND v.decision IS NULL AS a_valider"
+        " FROM recommandations r"
+        " LEFT JOIN validations v ON v.type = 'script' AND v.element_id = r.id"
+        " LEFT JOIN evenements e ON e.type = 'reponse_strategy'"
+        " AND e.contenu ->> 'recommandation_id' = r.id"
+        " LEFT JOIN evenements b ON b.type = 'bloquer_recommandation'"
+        " AND b.contenu ->> 'recommandation_id' = r.id"
+        " ORDER BY r.creee_le DESC, r.rowid DESC"
+    )
+
+
+def badge_recommandation(r: sqlite3.Row) -> None:
+    statut = "a_valider" if r["a_valider"] else r["statut"]
+    libelle, couleur = STATUTS_RECOMMANDATION[statut]
+    st.badge(libelle, color=couleur)
+    if r["raison"]:
+        st.caption(f"Raison : {r['raison']}.")
+
+
+def detail_recommandation(r: sqlite3.Row) -> None:
+    # Datée : le constat peut devenir faux dès que le script change.
+    version = f", avec la version {r['version']} du script" if r["version"] else ""
+    st.caption(f"Le {date_heure(r['creee_le'])}{version}.")
+    for titre, champ in CHAMPS_RECOMMANDATION:
+        with st.container(gap=None):
+            st.caption(titre)
+            st.text(r[champ])  # texte d'un modèle : jamais en Markdown
+    badge_source(r["source"])
 
 
 def badge_statut(statut: str) -> None:

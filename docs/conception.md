@@ -1,4 +1,4 @@
-# Conception : The Autonomous FinTech Team
+# Conception : Quorum
 
 Hackathon TechX ENIT x ENICarthage, 2026–2027
 Version 1, 24 décembre 2026
@@ -31,7 +31,7 @@ Voix en temps réel, API de paiement sandbox, prévision des ventes par Machine 
 ### Hors périmètre
 
 - Paiement réel, carte bancaire, données réelles.
-- Comptes utilisateurs et mise en ligne publique.
+- Mise en ligne publique. Les comptes utilisateurs ont été ajoutés le 25 décembre 2026 : voir les tâches 12 bis et 12 ter du plan.
 
 ### À éviter absolument
 

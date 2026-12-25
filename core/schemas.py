@@ -177,6 +177,16 @@ class Jour(Modele):
     engage: int
 
 
+class VersionScript(Modele):
+    """Résultat d'une version du script de vente."""
+
+    version: int
+    active: bool
+    conversations: int
+    ventes: int
+    taux_conversion: float | None  # vide si elle n'a encore servi à personne
+
+
 class Indicateurs(Modele):
     """Chiffres du dashboard, calculés en SQL par Financial Analyst."""
 
@@ -189,4 +199,5 @@ class Indicateurs(Modele):
     revenu_engage: int
     satisfaction: dict[Sentiment, int]
     alertes: dict[Regle, int]
+    par_version: list[VersionScript]
     par_jour: list[Jour]  # tous les jours de la période, même sans activité

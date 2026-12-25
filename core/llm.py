@@ -40,11 +40,17 @@ ADAPTATEURS: dict[str, Callable[[str, str, list[dict], dict], str]] = {
 
 
 def generer(
-    agent: Agent, systeme: str, messages: list[dict], schema: type[BaseModel], cles: list[str]
+    agent: Agent,
+    systeme: str,
+    messages: list[dict],
+    schema: type[BaseModel],
+    cles: list[str],
+    controler: Callable[[BaseModel], None] = lambda objet: None,
 ) -> ReponseLLM:
     """Demande une réponse conforme à `schema`.
 
     `cles` : noms des réponses enregistrées possibles, de la plus précise à la plus générale.
+    `controler` lève `ErreurLLM` si la réponse est inutilisable : on essaie alors la suivante.
     """
     if agent not in config.MODELES:
         raise ValueError(f"l'agent {agent} n'utilise pas de LLM")
@@ -54,13 +60,17 @@ def generer(
         for source, (fournisseur, modele) in essais:
             try:
                 texte = ADAPTATEURS[fournisseur](modele, systeme, messages, schema_json)
-                return ReponseLLM(schema.model_validate_json(texte), source, modele)
+                objet = schema.model_validate_json(texte)
+                controler(objet)
+                return ReponseLLM(objet, source, modele)
             except ErreurLLM as erreur:
                 trace.warning("%s, %s : %s", agent, modele, erreur)
             except ValidationError:
                 # Le détail de l'erreur citerait la réponse, donc parfois le client.
                 trace.warning("%s, %s : réponse invalide", agent, modele)
-    return _lire_enregistrement(agent, schema, cles)
+    reponse = _lire_enregistrement(agent, schema, cles)
+    controler(reponse.objet)
+    return reponse
 
 
 def _lire_enregistrement(agent: Agent, schema: type[BaseModel], cles: list[str]) -> ReponseLLM:

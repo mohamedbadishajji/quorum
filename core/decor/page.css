@@ -40,7 +40,7 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
   background: light-dark(rgba(241, 245, 243, 0.78), rgba(10, 26, 23, 0.76));
   backdrop-filter: blur(14px) saturate(1.4);
 }
-.marque { font-family: var(--titre); font-size: 0.98rem; font-weight: 680; white-space: nowrap; color: var(--encre); }
+.marque { font-family: var(--titre); font-size: 1.3rem; font-weight: 680; white-space: nowrap; color: var(--encre); }
 /* Sans largeur fixée au contenu, l'enveloppe du menu pousse le bouton hors de l'écran. */
 .st-key-barre > :has(.marque), .st-key-barre > :has(> .st-key-menu) { flex: none; width: max-content; }
 .st-key-barre > :has(> .st-key-menu) { margin-left: auto; }
@@ -90,6 +90,11 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
 
 .st-key-panneau_code { max-width: 460px; }
 
+/* Comparaison de deux scripts : la barre à gauche et la couleur marquent une ligne qui change. */
+[class*="st-key-retire_"], [class*="st-key-ajoute_"] { padding: 0.4rem 0.75rem; border-left: 3px solid transparent; }
+[class*="st-key-retire_change_"] { border-color: light-dark(#b85c14, #e59a55); background: light-dark(#fbeee2, #33241a); }
+[class*="st-key-ajoute_change_"] { border-color: var(--vert); background: light-dark(#e2f1ed, #17362f); }
+
 /* --- Conversation --- */
 
 /* Le fil prend la hauteur libre de la fenêtre : la page entière reste visible. */
@@ -101,6 +106,7 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) { flex-direction: row-reverse; }
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
   flex: 0 1 auto;
+  margin: 0; /* sans cela, la bulle s'éloigne de son avatar */
   border-radius: 16px 16px 4px 16px;
   background: light-dark(#0b7064, #1c6f62);
   color: #ffffff;
@@ -115,6 +121,8 @@ button[data-testid^="stBaseButton"] { transition: background-color 160ms ease, b
 button[data-testid^="stBaseButton"]:active { transform: scale(0.97); }
 /* Le vert clair de la nuit demande un texte sombre. */
 button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primary"] * { color: light-dark(#ffffff, #06211c) !important; }
+
+.st-key-decider a { width: fit-content; padding: 0.45rem 1rem; border-radius: 99px; background: light-dark(#e6eeeb, #1a3a33); }
 
 /* --- Chiffres et graphiques --- */
 

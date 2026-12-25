@@ -1,4 +1,4 @@
-# Plan de développement : The Autonomous FinTech Team
+# Plan de développement : Quorum
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -34,6 +34,8 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 | Le client veut payer dès son premier message | Le parcours passe par `OFFRE` puis demande le paiement | 9 |
 | Double clic sur « Accepter » | Un seul paiement | 5 et 9 |
 | Message envoyé pendant la validation ou après la fin | Réponse fixe, sans appel LLM | 9 |
+| Adresse d'une page interdite tapée à la main | Page fermée, avec un lien vers la connexion | 12 bis |
+| Page rechargée pendant une session | Retour à la connexion, aucune donnée perdue | 12 bis |
 | Base vide au premier lancement | Le dashboard affiche « – », sans erreur | 11 |
 
 ## Ajouts à la conception
@@ -41,6 +43,10 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 - **Table `autorisations` :** `id`, `demande_id`, `client_id`, `montant`, `utilisee`. Nécessaire pour l'autorisation à usage unique.
 - **Colonne `resultat_simule` dans `paiements` :** le résultat choisi sur la page Client doit être retrouvé quand l'humain valide plus tard.
 - **Colonne `scenario` dans `conversations` :** Streamlit recrée tout à chaque clic, donc le client de démonstration choisi doit être retrouvé dans la base.
+- **Script d'une conversation :** Sales lit le script de sa conversation (`lire_script`), pas le script actif. Sinon, une conversation ouverte avant un changement mélangerait deux versions et fausserait la conversion par version.
+- **Actions ajoutées à la tâche 12 :** `lire_script_actif` passe à Strategy, qui doit connaître le script à améliorer. Security reçoit `bloquer_recommandation`.
+- **Un seul script en attente :** la passerelle refuse une deuxième validation de script. Acceptés l'un après l'autre, le deuxième effacerait le premier sans le dire.
+- **Comptes utilisateurs :** classés hors périmètre au départ, ajoutés à la demande du propriétaire le 25 décembre 2026 (tâches 12 bis et 12 ter). La mise en ligne publique reste hors périmètre.
 - **Ordre :** les règles de sécurité passent avant le parcours complet, car Payment refuse d'agir sans autorisation.
 
 ## Jalons
@@ -50,11 +56,12 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 | A | 5 | Sécurité et paiement testés, sans interface |
 | B | 10 | Parcours client complet, hors ligne |
 | C | 12 | Dashboard et boucle d'amélioration, encore avec des réponses enregistrées |
+| C bis | 12 ter | Comptes, connexion, et une interface pour chaque rôle |
 | D | 14 | Vrais modèles branchés, livrables prêts : **toutes les exigences sont couvertes** |
 
 **Tâche 13 (vrais modèles) :** à faire juste après la tâche 10 si les clés sont prêtes. Strategy sera alors testé en réel à la fin de la tâche 12.
 
-**Si le temps manque**, couper dans cet ordre : voix, comparaison des versions du script, choix du résultat « en attente ». Ne jamais couper les vrais appels LLM, le veto, la validation humaine ou le mode enregistré.
+**Si le temps manque**, couper dans cet ordre : voix, tâche 12 ter, tâche 12 bis (le code de la page Validation suffit alors), comparaison des versions du script, choix du résultat « en attente ». Ne jamais couper les vrais appels LLM, le veto, la validation humaine ou le mode enregistré.
 
 ---
 
@@ -134,12 +141,12 @@ def test_lecture_seule(chemin_db):
 
 | Agent | Actions |
 |---|---|
-| `SALES` | `lire_catalogue`, `lire_script_actif`, `demander_paiement` |
+| `SALES` | `lire_catalogue`, `lire_script`, `demander_paiement` |
 | `INTELLIGENCE` | `lire_conversation`, `ecrire_analyse` |
 | `PAYMENT` | `consommer_autorisation`, `enregistrer_resultat` |
 | `ANALYST` | `lire_donnees` (connexion en lecture seule) |
-| `STRATEGY` | `lire_objections`, `ecrire_recommandation` |
-| `SECURITY` | `compter_tentatives`, `creer_autorisation`, `creer_validation`, `bloquer_demande`, `creer_alerte` |
+| `STRATEGY` | `lire_objections`, `lire_script_actif`, `ecrire_recommandation` |
+| `SECURITY` | `compter_tentatives`, `creer_autorisation`, `creer_validation`, `bloquer_demande`, `bloquer_recommandation`, `creer_alerte` |
 | `HUMAIN` | `trancher_validation` |
 | `ORCHESTRATEUR` | `creer_conversation`, `changer_etape`, `ecrire_message` |
 
@@ -408,16 +415,17 @@ def test_base_vide(conn): ...                      # taux_conversion is None, re
 
 ### Tâche 12 : Business Strategy et boucle d'amélioration
 
-**Fichiers :** `agents/strategy.py`, `prompts/strategy.md`, `demo/reponses/strategy/demo.json`, `demo/reponses/sales/client3_1.json`, `tests/test_strategy.py`. Modifier `core/orchestrator.py`, `pages/2_Validation.py`, `pages/3_Dashboard.py`, `app.py` (Business Strategy y est encore annoncé au futur).
+**Fichiers :** `agents/strategy.py`, `prompts/strategy.md`, `demo/reponses/strategy/demo.json`, `demo/reponses/sales/client3_1.json`, `tests/test_strategy.py`. Modifier `core/orchestrator.py`, `pages/2_Validation.py`, `pages/3_Dashboard.py`, `app.py`.
 
 **Produit :** `recommander(acces, indicateurs: Indicateurs, cles: list[str]) -> ReponseLLM` (objet : `Recommandation`), `Orchestrateur.demander_recommandation() -> str`.
 
 **Précisions :**
-- `script_propose` : 1 000 caractères au maximum, passe par `security.filtrer`, puis crée une validation humaine.
+- `script_propose` : 1 000 caractères au maximum, passe par `security.filtrer_script`, puis crée une validation humaine. Ce filtre ajoute des règles réservées aux scripts : consignes à l'infinitif, remise, numéro de carte.
 - Si l'humain accepte, l'ancienne version devient `archive` et la nouvelle `actif`. Il n'y a jamais deux versions actives.
-- Le prompt interdit d'inventer un chiffre : seuls les indicateurs reçus peuvent être cités.
+- Le prompt interdit d'inventer un chiffre : seuls les indicateurs reçus peuvent être cités. Le code le vérifie, et essaie le modèle de secours si la réponse est refusée.
+- Un appel au modèle en cours bloque une deuxième demande. Un échec est expliqué à l'écran et noté dans le journal.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_script_non_applique_avant_validation(...): ...   # version active == 1
@@ -427,9 +435,99 @@ def test_strategy_ne_recoit_aucun_texte_client(...): ...  # un message témoin e
 def test_client3_utilise_la_version_2(...): ...
 ```
 
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Afficher les recommandations et la conversion par version, avec la mention « données simulées ».
+- [x] Commit : `boucle d'amélioration du script` — **jalon C**
+
+### Tâche 12 bis : Comptes, connexion et inscription
+
+Demandée par le propriétaire le 25 décembre 2026. Le sujet officiel ne l'exige pas : si les clés API sont prêtes, faire la tâche 13 d'abord.
+
+**Fichiers :** `core/comptes.py`, `pages/4_Connexion.py`, `pages/5_Inscription.py`, `tests/test_comptes.py`. Modifier `core/schemas.py`, `core/db.py`, `core/gateway.py`, `core/orchestrator.py`, `core/config.py`, `core/ui.py`, `data/seed.py`, `.env.example` et les trois pages.
+
+**Rôles :**
+
+| Rôle | Création du compte | Ce qu'il peut faire |
+|---|---|---|
+| Client | Page Inscription, ouverte à tous | Discuter avec Sales, voir ses achats |
+| Conseiller | `data/seed.py`, mot de passe lu dans `.env` | Valider les paiements, voir les alertes |
+| Responsable | `data/seed.py`, mot de passe lu dans `.env` | Voir le dashboard et le journal, demander une recommandation, valider un script, voir les alertes |
+
+Chaque pouvoir est séparé : le responsable ne valide pas un paiement, le conseiller ne change pas le script.
+
+**Produit :**
+- `Role` (`client`, `conseiller`, `responsable`) et `Compte(id, identifiant, role, client_id)` dans `core/schemas.py`. `Compte` ne contient jamais le mot de passe.
+- Table `comptes` : `id`, `identifiant` (unique, sans différence de majuscules), `mot_de_passe` (empreinte et sel), `role`, `client_id`, `echecs`, `bloque_jusqu_a`, `cree_le`. Colonne `tranchee_par` dans `validations`.
+- `comptes.inscrire(acces, identifiant, mot_de_passe) -> Compte`, toujours avec le rôle `client`.
+- `comptes.connecter(acces, identifiant, mot_de_passe, maintenant) -> Compte | None`
+- `ui.exiger(*roles) -> Compte` : arrête la page et propose la connexion si le rôle ne convient pas.
+- `Orchestrateur.demarrer(compte, scenario)` et `Orchestrateur.trancher(validation_id, accepte, compte)`.
+
+**Précisions :**
+- **Aucune donnée réelle :** un pseudonyme et un mot de passe, sans e-mail, téléphone ni nom. La page demande de ne pas réutiliser un vrai mot de passe.
+- **Mot de passe :** 8 caractères au minimum. Empreinte `hashlib.scrypt` avec un sel par compte, comparée avec `hmac.compare_digest`. Aucun paquet à installer. Il n'apparaît jamais dans le journal, une erreur ou Git.
+- **Journal :** il ne s'efface pas, donc il garde l'identifiant technique du compte, jamais le pseudonyme. `creer_conversation` reçoit `client_id` à la place de `nom_client`.
+- **Même message** pour un pseudonyme inconnu et un mauvais mot de passe. Après 5 échecs, le compte est bloqué 15 minutes et une alerte est créée.
+- **Le rôle est vérifié par la passerelle**, pas seulement par la page ou le menu. Le journal dit quel compte a décidé.
+- **Session :** gardée par `st.session_state`, donc dans un seul onglet. Trois onglets peuvent montrer trois rôles pendant la démo. Recharger la page déconnecte. `st.login` est écarté, car il demande un service externe et internet.
+- **Démo rapide :** la page Connexion propose les trois clients fictifs du scénario en un clic, sans mot de passe. Jamais un conseiller ni un responsable.
+- `CODE_VALIDATEUR` est remplacé par `MOT_DE_PASSE_CONSEILLER` et `MOT_DE_PASSE_RESPONSABLE`. Si l'un est vide, ce compte n'est pas créé et la page Connexion l'explique.
+- Les tables changent : il faut relancer `python -m data.seed`, qui efface la base.
+- **Corrige deux limites connues :** le compteur de 3 tentatives de paiement suit le compte, même dans une nouvelle conversation, et les codes faux ne sont plus illimités.
+
+- [ ] Écrire les tests :
+
+```python
+def test_mot_de_passe_jamais_en_clair(...): ...            # absent de la base et du journal
+def test_inscription_donne_toujours_le_role_client(...): ...
+def test_pseudonyme_deja_pris(...): ...                    # « Nour » et « nour » sont le même
+def test_adresse_mail_refusee_comme_pseudonyme(...): ...
+def test_meme_message_pour_inconnu_et_mauvais_mot_de_passe(...): ...
+def test_compte_bloque_apres_cinq_echecs(...): ...         # débloqué après 15 minutes, une alerte
+def test_client_ne_peut_pas_valider(...): ...              # refus de la passerelle, même sans passer par la page
+def test_conseiller_ne_peut_pas_valider_un_script(...): ...
+def test_responsable_ne_peut_pas_valider_un_paiement(...): ...
+def test_quatrieme_tentative_bloquee_dans_une_nouvelle_conversation(...): ...
+def test_page_fermee_sans_le_bon_role(...): ...            # chaque page, chaque rôle, adresse tapée à la main
+```
+
 - [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Afficher les recommandations et la conversion par version, avec la mention « données simulées ».
-- [ ] Commit : `boucle d'amélioration du script` — **jalon C**
+- [ ] Construire les pages Connexion et Inscription dans le style commun : jour et nuit, téléphone, clavier, gestionnaire de mots de passe (`autocomplete`).
+- [ ] Commit : `comptes, connexion et inscription`
+
+### Tâche 12 ter : Interfaces par rôle
+
+**Fichiers :** `pages/6_Mes_achats.py`, `pages/7_Mon_compte.py`, `tests/test_interfaces.py`. Modifier `app.py`, `core/ui.py`, `core/decor/page.css`, les pages existantes et `tests/test_pages.py`.
+
+**Produit :** un menu et une page d'arrivée pour chaque rôle.
+
+| Rôle | Arrivée après la connexion | Menu |
+|---|---|---|
+| Visiteur | Accueil | Accueil, Connexion, Inscription |
+| Client | Client | Accueil, Client, Mes achats, Mon compte |
+| Conseiller | Validation, partie paiements | Accueil, Validation, Mon compte |
+| Responsable | Dashboard | Accueil, Dashboard, Validation (partie scripts), Mon compte |
+
+**Précisions :**
+- **Mes achats :** formations payées, statut du paiement, échéances payées et à venir, anciennes conversations. Un client voit seulement ses propres données.
+- **Mon compte :** pseudonyme, rôle, changement de mot de passe (l'ancien est demandé) et déconnexion.
+- **Validation :** le conseiller voit les paiements, le responsable voit les scripts. Les deux voient les alertes.
+- **Accueil :** les portes du bas de page suivent le rôle. Un visiteur est invité à se connecter.
+- Se déconnecter vide `st.session_state` : le compte suivant ne voit rien du précédent.
+
+- [ ] Écrire les tests :
+
+```python
+def test_menu_de_chaque_role(...): ...
+def test_client_voit_seulement_ses_achats(...): ...        # deux comptes, aucun mélange
+def test_deconnexion_vide_la_session(...): ...
+def test_changement_de_mot_de_passe_demande_l_ancien(...): ...
+def test_validation_selon_le_role(...): ...
+```
+
+- [ ] Vérifier l'échec, coder, vérifier le succès.
+- [ ] Jouer la démo dans un navigateur avec trois onglets et trois rôles, de jour, de nuit et sur téléphone.
+- [ ] Commit : `interfaces par rôle` — **jalon C bis**
 
 ### Tâche 13 : Vrais appels Gemini et Groq
 
@@ -452,7 +550,7 @@ def test_client3_utilise_la_version_2(...): ...
 
 - [ ] `README.md` : installation, lancement, clés, limites, résultats de l'étape injection, liens vers la conception et ce plan.
 - [ ] `docs/architecture.md` : schéma propre des agents, de leurs droits et de leurs échanges.
-- [ ] `docs/demo.md` : texte à dire et clics à faire pour les six étapes de la section 11.
+- [ ] `docs/demo.md` : texte à dire et clics à faire pour les six étapes de la section 11, avec les connexions de chaque rôle si la tâche 12 bis est faite.
 - [ ] Relancer `python -m data.seed`, dérouler la démo deux fois de suite sans erreur.
 - [ ] Enregistrer la vidéo de secours et préparer le pitch.
 - [ ] Commit : `documentation et démo` — **jalon D**
@@ -478,9 +576,9 @@ def test_client3_utilise_la_version_2(...): ...
 | 5. Agents | 4, 5, 8, 11, 12 |
 | 6. Messages | 1 |
 | 7. Base et données | 2, 6 |
-| 8. Sécurité | 3, 4, 5, 10 |
+| 8. Sécurité | 3, 4, 5, 10, 12 bis |
 | 9. LLM et prompts | 7, 8, 13 |
-| 10. Interface et indicateurs | 10, 11, 12 |
+| 10. Interface et indicateurs | 10, 11, 12, 12 ter |
 | 11. Scénario | 9, 12, 14 |
 | 13. Tests | toutes |
 | 15. Limites | 10, 14 |

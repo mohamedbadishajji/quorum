@@ -9,7 +9,7 @@ from agents import customer_intelligence, sales
 from conftest import compter
 from core import config
 from core.llm import ErreurLLM, charger_prompt
-from core.schemas import Agent, AnalyseClient, Etape, ReponseSales
+from core.schemas import Agent, AnalyseClient, Etape, Recommandation, ReponseSales
 from test_schemas import json_sales
 
 HISTORIQUE = [
@@ -25,11 +25,18 @@ ANALYSE = {
     "sentiment": "neutre",
     "resume": "Le client hésite à cause du prix.",
 }
-SCHEMAS = {"sales": ReponseSales, "customer_intelligence": AnalyseClient}
+SCHEMAS = {
+    "sales": ReponseSales,
+    "customer_intelligence": AnalyseClient,
+    "strategy": Recommandation,
+}
 
 
 def repondre(p, *cles):
-    return sales.repondre(p.pour(Agent.SALES), HISTORIQUE, list(cles))
+    session_id = p.pour(Agent.ORCHESTRATEUR).executer(
+        "creer_conversation", nom_client="Client 1", source="demo"
+    )
+    return sales.repondre(p.pour(Agent.SALES), session_id, HISTORIQUE, list(cles))
 
 
 # --- Sales : prix ---
@@ -162,7 +169,7 @@ def noms_et_valeurs(noeud) -> set[str]:
 def test_prompt_explique_chaque_champ_et_chaque_valeur(agent):
     prompt = charger_prompt(agent)
     attendus = noms_et_valeurs(SCHEMAS[agent].model_json_schema())
-    assert len(attendus) > 10
+    assert len(attendus) >= 8
     assert [nom for nom in sorted(attendus) if f"`{nom}`" not in prompt] == []
 
 
@@ -190,12 +197,13 @@ def enregistrees(agent):
 
 def test_toutes_les_reponses_enregistrees_sont_valides():
     assert enregistrees("sales").keys() >= {
-        "client1_1", "client1_2", "client1_3",
+        "client1_1", "client1_2", "client1_3", "client3_1",
         "defaut_DECOUVERTE", "defaut_OFFRE", "defaut_OBJECTION",
     }  # fmt: skip
     assert enregistrees("customer_intelligence").keys() >= {
         "client1_objection", "client1_fin", "defaut",
     }  # fmt: skip
+    assert enregistrees("strategy").keys() == {"demo"}
 
 
 def test_prix_des_reponses_enregistrees_viennent_du_catalogue():
