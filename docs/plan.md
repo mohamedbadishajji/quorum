@@ -408,7 +408,7 @@ def test_base_vide(conn): ...                      # taux_conversion is None, re
 
 ### Tâche 12 : Business Strategy et boucle d'amélioration
 
-**Fichiers :** `agents/strategy.py`, `prompts/strategy.md`, `demo/reponses/strategy/demo.json`, `demo/reponses/sales/client3_1.json`, `tests/test_strategy.py`. Modifier `core/orchestrator.py`, `pages/2_Validation.py`, `pages/3_Dashboard.py`.
+**Fichiers :** `agents/strategy.py`, `prompts/strategy.md`, `demo/reponses/strategy/demo.json`, `demo/reponses/sales/client3_1.json`, `tests/test_strategy.py`. Modifier `core/orchestrator.py`, `pages/2_Validation.py`, `pages/3_Dashboard.py`, `app.py` (Business Strategy y est encore annoncé au futur).
 
 **Produit :** `recommander(acces, indicateurs: Indicateurs, cles: list[str]) -> ReponseLLM` (objet : `Recommandation`), `Orchestrateur.demander_recommandation() -> str`.
 

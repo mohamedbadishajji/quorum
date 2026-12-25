@@ -1,0 +1,222 @@
+/* Style commun à toutes les pages. `light-dark(jour, nuit)` suit le thème de Streamlit. */
+.stApp {
+  --carte: light-dark(#fcfefd, #112621);
+  --bord: light-dark(#d3dfda, #24463e);
+  --encre: light-dark(#10251f, #e4f0ec);
+  --encre-2: light-dark(#48615a, #a5c0b9);
+  --vert: light-dark(#0b7064, #45cdb7);
+  --ombre: light-dark(rgba(16, 48, 40, 0.1), rgba(0, 0, 0, 0.4));
+  --enseigne: clamp(116px, 19dvh, 176px); /* hauteur du titre de page */
+  --titre: Bahnschrift, "DIN Alternate", "Source Sans", sans-serif;
+  --sortie: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* --- Cadre --- */
+
+[data-testid="stHeader"] { visibility: hidden; } /* son menu reste utilisable par `barre.js` */
+html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
+[data-testid="stMainBlockContainer"] { max-width: 1320px; padding: 84px 32px 40px; overflow-x: clip; }
+[data-testid="stMainBlockContainer"]:has(.st-key-accueil) { max-width: none; padding: 0; }
+[data-testid="stMainBlockContainer"]:has(.st-key-accueil) > [data-testid="stVerticalBlock"] { gap: 0; }
+
+/* --- Barre du haut --- */
+
+.st-key-barre {
+  position: fixed;
+  z-index: 999;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 60px;
+  flex-wrap: nowrap;
+  gap: 24px;
+  padding: 0 32px;
+  background: light-dark(rgba(241, 245, 243, 0.78), rgba(10, 26, 23, 0.76));
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+.marque { font-family: var(--titre); font-size: 1.05rem; font-weight: 600; white-space: nowrap; color: var(--encre); }
+/* Sans largeur fixée au contenu, l'enveloppe du menu pousse le bouton hors de l'écran. */
+.st-key-barre > :has(.marque), .st-key-barre > :has(> .st-key-menu) { flex: none; width: max-content; }
+.st-key-barre > :has(> .st-key-menu) { margin-left: auto; }
+.st-key-barre .st-key-menu { flex-wrap: nowrap; gap: 4px; width: max-content; }
+.st-key-menu a[data-testid="stPageLink-NavLink"] {
+  padding: 0.4rem 0.95rem;
+  border-radius: 99px;
+  background: transparent;
+  transition: background-color 180ms ease, transform 140ms var(--sortie);
+}
+.st-key-menu a[data-testid="stPageLink-NavLink"]:active { transform: scale(0.97); }
+.st-key-menu a[data-testid="stPageLink-NavLink"] * { color: var(--encre); }
+.st-key-menu a[aria-current="page"] { background: light-dark(#10251f, #e4f0ec); }
+.st-key-menu a[aria-current="page"] * { color: light-dark(#f1f5f3, #0a1a17) !important; font-weight: 600; }
+@media (hover: hover) and (pointer: fine) {
+  .st-key-menu a[data-testid="stPageLink-NavLink"]:not([aria-current]):hover { background: light-dark(#dfe9e5, #1a3a33); }
+}
+
+/* --- Titre de page --- */
+
+.st-key-enseigne { position: relative; justify-content: center; gap: 0.7rem; min-height: var(--enseigne); }
+.st-key-enseigne > * { position: relative; z-index: 1; }
+.st-key-enseigne h1 { padding: 0 0 0.6rem; font-size: clamp(2.1rem, 3.6vw, 3.2rem); line-height: 1.05; letter-spacing: -0.012em; }
+.st-key-enseigne [data-testid="stCaptionContainer"] p { max-width: 74ch; text-wrap: pretty; font-size: 1.05rem; color: var(--encre-2); }
+.st-key-enseigne [data-testid="stCaptionContainer"] { opacity: 1; color: var(--encre-2); }
+.st-key-enseigne > :has([data-testid="stBidiComponentIsolated"]),
+.st-key-enseigne > [data-testid="stBidiComponent"] {
+  position: absolute;
+  z-index: 0;
+  inset: -24px 0 -14px;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  /* La scène se fond dans la page : aucun bord visible. */
+  mask-image: linear-gradient(#000 80%, transparent), linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  mask-composite: intersect;
+}
+
+/* --- Cartes --- */
+
+[class*="st-key-carte_"], [class*="st-key-panneau_"], [class*="st-key-relief_"] {
+  padding: 1.35rem 1.5rem 1.5rem;
+  border-radius: 18px;
+  background: var(--carte);
+  box-shadow: 0 0 0 1px var(--bord), 0 14px 34px -22px var(--ombre);
+}
+[class*="st-key-carte_"] h3, [class*="st-key-panneau_"] h3, [class*="st-key-relief_"] h3 { padding-top: 0; font-size: 1.45rem; }
+
+/* L'offre se présente comme une carte de paiement et s'incline vers la souris. */
+[class*="st-key-relief_"] {
+  transform: perspective(900px) rotateX(calc(var(--penche-y, 0) * -9deg)) rotateY(calc(var(--penche-x, 0) * 11deg));
+  transition: transform 260ms var(--sortie);
+}
+.st-key-relief_offre {
+  min-height: 190px;
+  justify-content: space-between;
+  background: linear-gradient(135deg, #0c5b50, #0a3d36 62%, #0b2f2a);
+  box-shadow: 0 0 0 1px rgba(140, 220, 205, 0.22), 0 24px 44px -24px rgba(4, 40, 33, 0.75);
+}
+.st-key-relief_offre, .st-key-relief_offre * { color: #eaf6f2 !important; }
+.st-key-relief_offre h3 { font-size: 2.3rem; line-height: 1.1; }
+
+.st-key-panneau_code { max-width: 460px; }
+
+/* --- Conversation --- */
+
+/* Le fil prend la hauteur libre de la fenêtre : la page entière reste visible. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-fil) { flex: 0 0 clamp(220px, calc(100dvh - 336px - var(--enseigne)), 620px) !important; min-height: 0; }
+.st-key-fil { height: 100% !important; }
+
+[data-testid="stChatMessage"] { background: transparent; padding: 0.35rem 0; animation: poser 420ms var(--sortie) both; }
+[data-testid="stChatMessageContent"] { padding: 0.75rem 1.05rem; border-radius: 16px 16px 16px 4px; background: light-dark(#e6eeeb, #1a3a33); }
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) { flex-direction: row-reverse; }
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
+  flex: 0 1 auto;
+  border-radius: 16px 16px 4px 16px;
+  background: light-dark(#0b7064, #1c6f62);
+  color: #ffffff;
+}
+[data-testid="stChatMessageContent"] [data-testid="stText"], [data-testid="stChatMessageContent"] [data-testid="stText"] * { color: inherit; font-size: 1.02rem; }
+[data-testid="stChatMessageAvatarAssistant"] { background: light-dark(#0b7064, #45cdb7); color: light-dark(#ffffff, #06211c); }
+[data-testid="stChatMessageAvatarUser"] { background: light-dark(#dfe9e5, #24463e); color: var(--encre); }
+
+/* --- Boutons --- */
+
+button[data-testid^="stBaseButton"] { transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--sortie); }
+button[data-testid^="stBaseButton"]:active { transform: scale(0.97); }
+/* Le vert clair de la nuit demande un texte sombre. */
+button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primary"] * { color: light-dark(#ffffff, #06211c) !important; }
+
+/* --- Chiffres et graphiques --- */
+
+/* Les chiffres basculent comme les volets d'un tableau d'affichage, au chargement
+   et quand leur valeur change. Deux noms identiques : changer de nom relance l'animation. */
+[class*="st-key-chiffre_"] { perspective: 600px; }
+[class*="st-key-chiffre_"] [data-testid="stMetricValue"] {
+  font-family: var(--titre);
+  font-size: 1.85rem; /* un montant avec ses millimes tient en entier */
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transform-origin: 50% 0;
+  animation: volet_a 520ms var(--sortie) both;
+}
+[class*="st-key-chiffre_"][class*="_impair"] [data-testid="stMetricValue"] { animation-name: volet_b; }
+@keyframes volet_a { from { opacity: 0; transform: rotateX(-88deg); } }
+@keyframes volet_b { from { opacity: 0; transform: rotateX(-88deg); } }
+
+[data-testid="stPlotlyChart"] text { fill: var(--encre) !important; }
+[data-testid="stPlotlyChart"] .bartext { fill: var(--encre) !important; }
+[data-testid="stPlotlyChart"] .bartext-inside { fill: #ffffff !important; }
+[data-testid="stPlotlyChart"] .hovertext path { fill: var(--carte) !important; stroke: var(--bord) !important; }
+/* Les barres des graphiques poussent depuis leur base. */
+[data-testid="stPlotlyChart"] .barlayer .point path {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: pousser 700ms var(--sortie) both;
+}
+@keyframes pousser { from { transform: scaleX(0); } }
+
+/* --- Arrivée d'une page --- */
+
+[data-testid="stMainBlockContainer"]:not(:has(.st-key-accueil)) > [data-testid="stVerticalBlock"] > *:not(:has(.st-key-barre)):not(.st-key-barre) {
+  animation: poser 520ms var(--sortie) both;
+}
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > :nth-child(4) { animation-delay: 60ms; }
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > :nth-child(n + 5) { animation-delay: 120ms; }
+@keyframes poser { from { opacity: 0; translate: 0 22px; } }
+
+/* --- Au défilement : les cartes se redressent en entrant dans l'écran --- */
+
+/* Jamais de tableau dans une `carte_…` : Streamlit mesurerait sa largeur en perspective. */
+
+@supports ((animation-timeline: view()) and (animation-range: 0% 100%)) {
+  [class*="st-key-carte_"] {
+    transform-origin: 50% 100%;
+    animation: redresser linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 85%;
+  }
+  .st-key-panneau_journal { animation: poser linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+}
+@keyframes redresser { from { opacity: 0.25; transform: perspective(1100px) translateY(60px) rotateX(-24deg) scale(0.95); } }
+
+/* --- Jour et nuit : la lumière change en vague, depuis le bouton --- */
+
+/* Sur l'accueil, la barre et les textes attendent que le ciel de la scène s'assombrisse. */
+html.crepuscule { --retard: 620ms; }
+html.crepuscule :is(.st-key-barre, .st-key-barre *) { transition: color 260ms ease var(--retard), background-color 260ms ease var(--retard); }
+
+html.vague::view-transition-old(root) { animation: none; }
+html.vague::view-transition-new(root) {
+  mix-blend-mode: normal;
+  -webkit-mask-image: radial-gradient(circle at var(--vague-x) var(--vague-y), #000 calc(var(--vague-r) - 200px), transparent var(--vague-r));
+  mask-image: radial-gradient(circle at var(--vague-x) var(--vague-y), #000 calc(var(--vague-r) - 200px), transparent var(--vague-r));
+  animation: vague 900ms cubic-bezier(0.455, 0.03, 0.515, 0.955) both;
+}
+@keyframes vague { from { --vague-r: 0px; } to { --vague-r: var(--vague-fin); } }
+
+/* --- Petits écrans --- */
+
+@media (max-width: 1000px) {
+  .st-key-barre { height: 54px; padding: 0 10px; gap: 6px; }
+  /* Les quatre liens et le bouton tiennent sur 360 px : ni marque, ni icônes. */
+  .st-key-barre > :has(.marque), .st-key-menu a > :not([data-testid="stMarkdownContainer"]):not(:has([data-testid="stMarkdownContainer"])) { display: none; }
+  .st-key-barre > :has(> .st-key-menu) { margin-left: 0; margin-right: auto; }
+  .st-key-barre .st-key-menu { gap: 0; }
+  .st-key-menu a[data-testid="stPageLink-NavLink"] { padding: 0.45rem 0.5rem; gap: 0; }
+  .st-key-menu a[data-testid="stPageLink-NavLink"] * { font-size: 0.8125rem; }
+  /* Les billes passent au-dessus du titre, jamais derrière. */
+  .st-key-enseigne { min-height: 0; padding-top: 104px; }
+  .st-key-enseigne > :has([data-testid="stBidiComponentIsolated"]), .st-key-enseigne > [data-testid="stBidiComponent"] { inset: -14px 0 auto; height: 122px; }
+}
+@media (max-width: 760px) {
+  [data-testid="stMainBlockContainer"] { padding: 72px 16px 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="stChatMessage"],
+  [class*="st-key-carte_"], .st-key-panneau_journal,
+  [class*="st-key-chiffre_"] [data-testid="stMetricValue"],
+  [data-testid="stPlotlyChart"] .barlayer .point path,
+  [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > * { animation: none !important; }
+  [class*="st-key-relief_"], .st-key-menu a[data-testid="stPageLink-NavLink"], button[data-testid^="stBaseButton"] { transition: none; }
+}

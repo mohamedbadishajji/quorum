@@ -1,51 +1,138 @@
-"""Accueil de l'application.
+"""Accueil de l'application : le récit d'une vente, agent par agent.
 
     .venv\\Scripts\\streamlit run app.py
 """
 
-import streamlit as st
+import json
+from datetime import date
 
-from core import config, ui
+from agents.payment import calculer_echeances
+from core import config, decor, ui
+from core.orchestrator import SCENARIOS
+from core.schemas import Agent, Interet, ModePaiement, Objection, Sentiment
 
-AGENTS = """\
-| Agent | Rôle |
-|---|---|
-| Sales | Discute avec le client et propose une formation |
-| Customer Intelligence | Repère les besoins, les objections et l'intérêt |
-| Security & Fraud | Filtre les messages, autorise ou bloque chaque paiement |
-| Payment | Exécute le paiement simulé, seulement s'il est autorisé |
-| Financial Analyst | Calcule les indicateurs, sans modèle de langage |
-| Business Strategy | Propose une amélioration du script de vente |
-"""
+LIMITES = [
+    "Les paiements, les clients et les chiffres sont simulés.",
+    "Un modèle de langage peut mal comprendre un client ou mal classer une objection.",
+    "Le filtre peut laisser passer une attaque nouvelle. C'est pourquoi le code vérifie aussi"
+    " les droits des agents et les montants.",
+    "Un humain valide les paiements sensibles et les changements du script de vente.",
+]
+MODES = {
+    "enregistre": "Mode sans internet : les agents utilisent des réponses enregistrées.",
+    "reel": "Mode réel : les agents appellent Gemini et Groq. Un badge signale chaque réponse"
+    " du mode secours.",
+}
 
-LIMITES = """\
-- Les paiements, les clients et les chiffres sont simulés.
-- Un modèle de langage peut mal comprendre un client ou mal classer une objection.
-- Le filtre peut laisser passer une attaque nouvelle. C'est pourquoi le code vérifie aussi
-  les droits des agents et les montants.
-- Un humain valide les paiements sensibles et les changements du script de vente.
-"""
 
-ui.entete("The Autonomous FinTech Team")
-st.markdown(
-    "Six agents IA vendent des formations, du premier message au paiement simulé."
-    " Les agents proposent, le code et un humain décident."
-)
-if config.MODE_LLM == "enregistre":
-    st.info(
-        "Mode sans internet : les agents utilisent des réponses enregistrées.",
-        icon=":material/cloud_off:",
+def reponse(chemin: str) -> dict:
+    """Réponse préparée de la démonstration : l'accueil montre la même que la page Client."""
+    return json.loads((config.DOSSIER_REPONSES / chemin).read_text(encoding="utf-8"))
+
+
+def raconter() -> dict:
+    """Le récit suit le client 1. Rien n'y est inventé : tout vient de la démo et de la base."""
+    offre = reponse("sales/client1_2.json")
+    analyse = reponse("customer_intelligence/client1_objection.json")
+    formation = config.CATALOGUE[offre["formation_id"]]
+    parts = calculer_echeances(formation.prix, ModePaiement.TROIS_FOIS, date.today())
+    # Des comptes simples, lus sans remplir le journal : le vrai calcul est sur le dashboard.
+    comptes = ui.lire_ligne(
+        "SELECT (SELECT COUNT(*) FROM conversations) AS conversations,"
+        " (SELECT COUNT(*) FROM paiements WHERE statut = 'reussi') AS ventes,"
+        " (SELECT COUNT(*) FROM alertes) AS alertes,"
+        " (SELECT COUNT(*) FROM validations WHERE decision IS NULL) AS a_valider"
     )
-else:
-    st.info(
-        "Mode réel : les agents appellent Gemini et Groq. Un badge signale chaque réponse"
-        " du mode secours.",
-        icon=":material/cloud_done:",
-    )
-equipe, limites = st.columns([3, 2], gap="large")
-with equipe:
-    st.subheader("L'équipe")
-    st.markdown(AGENTS)
-with limites:
-    st.subheader("Limites du prototype")
-    st.markdown(LIMITES)
+    attente = comptes["a_valider"]
+    etapes = [
+        (
+            Agent.SALES,
+            "Répondre au client",
+            "Sales propose une formation et défend son prix. Il ne peut ni le changer,"
+            " ni encaisser.",
+            {
+                "bulles": [
+                    {"auteur": "client", "texte": SCENARIOS["client1"][1]},
+                    {"auteur": "sales", "texte": offre["texte"]},
+                ]
+            },
+        ),
+        (
+            Agent.INTELLIGENCE,
+            "Comprendre l'objection",
+            "Un deuxième agent lit la conversation et note ce qui bloque la vente.",
+            {
+                "fiche": [
+                    ("Besoin", analyse["besoins"][0]),
+                    ("Objection", ui.OBJECTIONS[Objection(analyse["objections"][0])]),
+                    ("Intérêt", ui.INTERETS[Interet(analyse["interet"])]),
+                    ("Sentiment", ui.SENTIMENTS[Sentiment(analyse["sentiment"])]),
+                ]
+            },
+        ),
+        (
+            Agent.SECURITY,
+            "Dire non",
+            "Security lit chaque message avant les autres et compare chaque montant au"
+            " catalogue. Sans son autorisation, aucun paiement ne part.",
+            {"attaque": SCENARIOS["client2"][0]},
+        ),
+        (
+            Agent.HUMAIN,
+            "Garder la main",
+            "Un paiement en 3 fois, ou à partir de"
+            f" {ui.dt(config.SEUIL_VALIDATION)}, attend l'accord d'une personne.",
+            {"demande": f"{formation.titre}, {ui.dt(formation.prix)} en 3 fois"},
+        ),
+        (
+            Agent.PAYMENT,
+            "Encaisser une seule fois",
+            "Payment vérifie l'autorisation, puis simule le paiement. Un double clic ne paie"
+            " jamais deux fois.",
+            {"echeances": [(ui.dt(p.montant), f"le {p.date_prevue:%d/%m/%Y}") for p in parts]},
+        ),
+        (
+            Agent.ANALYST,
+            "Compter juste",
+            "Financial Analyst calcule chaque chiffre en SQL, sans modèle de langage. Voici la"
+            " base en ce moment, avec des données simulées.",
+            {"chiffres": [(nom, comptes[nom]) for nom in ("conversations", "ventes", "alertes")]},
+        ),
+        (
+            Agent.STRATEGY,
+            "Apprendre des refus",
+            "Business Strategy lira les chiffres, jamais les paroles des clients, et proposera"
+            " un meilleur script de vente. Un humain l'acceptera ou le refusera.",
+            {"a_venir": "Prochaine étape du prototype"},
+        ),
+    ]
+    return {
+        "mode": MODES[config.MODE_LLM],
+        "etapes": [
+            {"agent": agent, "nom": ui.AGENTS[agent], "titre": titre, "texte": texte, "preuve": p}
+            for agent, titre, texte, p in etapes
+        ],
+        "limites": LIMITES,
+        "portes": [
+            {
+                "page": "Client",
+                "titre": "Discuter",
+                "texte": "Jouez le client 1, ou essayez de manipuler l'agent.",
+            },
+            {
+                "page": "Validation",
+                "titre": "Décider",
+                "texte": f"Demandes en attente : {attente}." if attente else "Rien à valider.",
+            },
+            {
+                "page": "Dashboard",
+                "titre": "Mesurer",
+                "texte": "Revenu, objections, alertes et journal des agents.",
+            },
+        ],
+    }
+
+
+ui.ouvrir_page(ui.NOM)
+ui.orchestrateur()  # crée la base au premier lancement
+decor.accueil(raconter())

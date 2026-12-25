@@ -1,4 +1,4 @@
-"""Outils communs aux pages : menu, accès à la base, montants, dates, libellés et badges."""
+"""Outils communs aux pages : barre du haut, base, montants, dates, libellés et badges."""
 
 import sqlite3
 from contextlib import closing
@@ -6,11 +6,12 @@ from datetime import datetime
 
 import streamlit as st
 
-from core import config
+from core import config, decor
 from core.db import connecter, initialiser
 from core.orchestrator import Orchestrateur
-from core.schemas import Agent, Objection, Regle, Sentiment, StatutPaiement
+from core.schemas import Agent, Interet, Objection, Regle, Sentiment, StatutPaiement
 
+NOM = "The Autonomous FinTech Team"
 RAFRAICHISSEMENT_S = 2
 MENU = (
     ("app.py", "Accueil", ":material/home:"),
@@ -46,6 +47,7 @@ AGENTS = {
     Agent.HUMAIN: "Conseiller humain",
     Agent.ORCHESTRATEUR: "Orchestrateur",
 }
+INTERETS = {Interet.FORT: "Fort", Interet.MOYEN: "Moyen", Interet.FAIBLE: "Faible"}
 OBJECTIONS = {
     Objection.PRIX: "Prix",
     Objection.TEMPS: "Temps",
@@ -90,18 +92,30 @@ ACTIONS = {
 }
 
 
-def entete(titre: str) -> None:
-    """Début de chaque page : onglet du navigateur, menu et titre.
+def ouvrir_page(titre: str) -> None:
+    """Début de chaque page : onglet du navigateur, style et barre du haut.
 
     Le menu est écrit ici, car celui de Streamlit appellerait l'accueil « app ». Avec
     `st.navigation`, une page ouverte par son adresse perdrait ses noms et ses réglages.
     """
     # Un emoji, et pas une icône Material : le navigateur irait la chercher sur internet.
     st.set_page_config(page_title=titre, page_icon="🎓", layout="wide")
-    with st.sidebar:
-        for page, nom, icone in MENU:
-            st.page_link(page, label=nom, icon=icone)
-    st.title(titre)
+    decor.styler_la_page()
+    with st.container(key="barre", horizontal=True, vertical_alignment="center"):
+        st.html(f'<span class="marque">{NOM}</span>')
+        with st.container(key="menu", horizontal=True):
+            for page, nom, icone in MENU:
+                st.page_link(page, label=nom, icon=icone)
+        decor.bouton_jour_nuit()
+
+
+def entete(titre: str, resume: str, agents: list[Agent]) -> None:
+    """Barre du haut, puis titre de la page avec ses agents en 3D."""
+    ouvrir_page(titre)
+    with st.container(key="enseigne"):
+        st.title(titre)
+        st.caption(resume)
+        decor.enseigne(agents)
 
 
 def orchestrateur() -> Orchestrateur:

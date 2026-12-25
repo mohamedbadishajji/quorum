@@ -6,7 +6,7 @@ import streamlit as st
 
 from core import config, ui
 from core.gateway import OperationInvalide
-from core.schemas import ModePaiement
+from core.schemas import Agent, ModePaiement
 
 NB_ALERTES = 10
 
@@ -21,13 +21,14 @@ def demander_le_code() -> None:
         st.stop()
     if st.session_state.get("valideur"):
         return
-    code = st.text_input("Code du conseiller", type="password")
-    if code:
-        # compare_digest refuse les accents dans un texte, mais pas dans des octets.
-        if hmac.compare_digest(code.encode(), config.CODE_VALIDATEUR.encode()):
-            st.session_state.valideur = True
-            st.rerun()
-        st.error("Code incorrect.")
+    with st.container(key="panneau_code"):
+        code = st.text_input("Code du conseiller", type="password")
+        if code:
+            # compare_digest refuse les accents dans un texte, mais pas dans des octets.
+            if hmac.compare_digest(code.encode(), config.CODE_VALIDATEUR.encode()):
+                st.session_state.valideur = True
+                st.rerun()
+            st.error("Code incorrect.")
     st.stop()
 
 
@@ -60,7 +61,7 @@ def afficher_demandes() -> None:
     if not demandes:
         st.info("Aucune demande en attente.")
     for demande in demandes:
-        with st.container(border=True):
+        with st.container(key=f"relief_demande_{demande['id']}"):
             details, boutons = st.columns([3, 2], vertical_alignment="center")
             en_3_fois = demande["mode_paiement"] == ModePaiement.TROIS_FOIS
             details.markdown(
@@ -112,10 +113,15 @@ def suivi() -> None:
     if annonce := st.session_state.pop("annonce", None):
         st.toast(annonce)
     afficher_demandes()
-    afficher_alertes()
+    with st.container(key="panneau_alertes"):
+        afficher_alertes()
 
 
-ui.entete("Validation humaine")
+ui.entete(
+    "Validation humaine",
+    "Security prépare chaque dossier. Une personne accepte ou refuse.",
+    [Agent.HUMAIN, Agent.SECURITY],
+)
 demander_le_code()
 ui.orchestrateur()  # crée la base au premier lancement
 suivi()

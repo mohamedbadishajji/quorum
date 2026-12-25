@@ -45,8 +45,3 @@ def afficher(par_jour: list[Jour], echanges: Iterable[tuple[str, str, int]]) -> 
             "liens": liens,
         },
     )
-
-
-def styler_la_page() -> None:
-    """Entrée des chiffres et des barres, pour toute la page."""
-    st.html(f"<style>{_texte('page.css')}</style>")

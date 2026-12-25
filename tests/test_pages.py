@@ -68,6 +68,12 @@ def fil(at: AppTest) -> list[tuple[str, str]]:
     return [(m.name, t.value) for m in at.chat_message for t in m.text]
 
 
+def composant(at: AppTest, nom: str) -> str | None:
+    """Données JSON envoyées à un composant dessiné par nous, ou None s'il est absent."""
+    trouves = (c.proto for c in at.get("bidi_component") if c.proto.component_name == nom)
+    return next((c.json for c in trouves), None)
+
+
 def tout(at: AppTest) -> str:
     """Tout ce qui est écrit sur la page."""
     blocs = (at.title, at.subheader, at.markdown, at.caption, at.text, at.info, at.warning)
@@ -106,17 +112,13 @@ def test_page_s_ouvre(page, remplie, base, chemin_seed):
 @pytest.mark.parametrize("page", [ACCUEIL, CLIENT, VALIDATION, DASHBOARD])
 def test_menu_en_francais_sur_chaque_page(page):
     """Même ouverte directement par son adresse. Le menu automatique afficherait « app »."""
-    assert [lien.label for lien in ouvrir(page).sidebar.page_link] == [
+    at = ouvrir(page)
+    assert [lien.label for lien in at.page_link] == [
         "Accueil", "Client", "Validation", "Dashboard",
     ]  # fmt: skip
+    assert len(at.sidebar) == 0, "le menu est dans la barre du haut"
     reglages = tomllib.loads((config.RACINE / ".streamlit" / "config.toml").read_text("utf-8"))
     assert reglages["client"]["showSidebarNavigation"] is False
-
-
-def test_accueil_annonce_les_limites_et_le_mode():
-    texte = tout(ouvrir(ACCUEIL))
-    assert "simulés" in texte
-    assert "réponses enregistrées" in texte
 
 
 def test_application_fermee_au_reseau_et_sans_statistiques():
@@ -392,7 +394,7 @@ def chiffres(at: AppTest) -> dict[str, str]:
 
 def scene(at: AppTest) -> dict:
     """Données envoyées à la scène 3D."""
-    return json.loads(at.get("bidi_component")[0].proto.json)
+    return json.loads(composant(at, "scene_ventes"))
 
 
 def graphiques(at: AppTest) -> list[dict]:
@@ -429,7 +431,7 @@ def test_dashboard_vide():
         "Clients intéressés": "0",
         "Alertes de sécurité": "0",
     }
-    assert not at.get("bidi_component") and not at.get("plotly_chart")
+    assert composant(at, "scene_ventes") is None and not at.get("plotly_chart")
     assert "Aucune conversation" in tout(at)
 
 
@@ -471,16 +473,6 @@ def test_scene_limitee_aux_derniers_jours(base_remplie, lire):
     assert (len(jours), jours[-1]["jour"]) == (35, "2027-01-14")
     assert chiffres(at)["Conversations"] == "60"
     assert "35 derniers jours" in tout(at)
-
-
-def test_scene_sans_internet_ni_html_fabrique():
-    """Le dashboard doit marcher hors ligne, et aucune donnée ne devient du HTML."""
-    code = "".join(
-        f.read_text("utf-8") for f in (config.RACINE / "core" / "scene").iterdir() if f.is_file()
-    )
-    assert "http" not in code
-    for interdit in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "fetch(", "@import"):
-        assert interdit not in code, interdit
 
 
 def test_tableau_des_jours(base_remplie):

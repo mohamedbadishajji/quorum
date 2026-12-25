@@ -6,7 +6,7 @@
   --controle: #d9822b;
   --sortie: cubic-bezier(0.23, 1, 0.32, 1);
   position: relative;
-  height: 560px;
+  height: clamp(420px, calc(100dvh - 300px), 640px); /* visible en entier sans défiler */
   overflow: hidden;
   border-radius: 14px;
   /* Un projecteur au-dessus de la scène, pas un décor : il éclaire le sol. */

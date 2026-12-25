@@ -1,0 +1,191 @@
+.accueil {
+  --encre: light-dark(#10251f, #e4f0ec);
+  --encre-2: light-dark(#48615a, #a5c0b9);
+  --vert: light-dark(#0b7064, #45cdb7);
+  --ambre: light-dark(#a34f0e, #f0a955);
+  --papier: light-dark(rgba(255, 255, 255, 0.82), rgba(20, 48, 42, 0.86));
+  --bord: light-dark(#cfdcd7, #2a4f46);
+  --titre: Bahnschrift, "DIN Alternate", "Source Sans", sans-serif;
+  --sortie: cubic-bezier(0.23, 1, 0.32, 1);
+  position: relative;
+  color: var(--encre);
+  font-family: var(--st-font, "Source Sans", sans-serif);
+  font-size: 1.125rem;
+  line-height: 1.55;
+  overflow-x: clip;
+}
+h1, h2, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2 { font-family: var(--titre); font-weight: 600; text-wrap: balance; }
+
+/* La scène reste en place pendant que les textes défilent devant elle. */
+.monde { position: sticky; z-index: 0; top: 0; height: 100vh; height: 100dvh; margin-bottom: -100vh; margin-bottom: -100dvh; }
+canvas { display: block; width: 100%; height: 100%; }
+.noms { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; }
+.accueil .noms span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--encre-2);
+  transition: opacity 200ms ease, color 260ms ease var(--retard, 0ms);
+}
+
+.ecran {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 88px max(28px, calc(50vw - 640px)) 48px;
+}
+.etape { min-height: 135vh; min-height: 135dvh; }
+.bloc { width: min(31rem, 42vw); }
+
+/* --- Titre --- */
+
+h1 { font-size: clamp(2.5rem, 4.5vw, 4.4rem); line-height: 1.04; letter-spacing: -0.015em; }
+h1 span { display: block; white-space: nowrap; }
+.heros .bloc { width: min(42rem, 48vw); }
+.chapeau { margin-top: 1.5rem; max-width: 34ch; font-size: clamp(1.1rem, 1.45vw, 1.35rem); color: var(--encre-2); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 2rem; }
+.actions a {
+  padding: 0.75rem 1.5rem;
+  border-radius: 99px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 160ms var(--sortie), color 160ms ease var(--retard, 0ms), background-color 160ms ease var(--retard, 0ms), box-shadow 160ms ease var(--retard, 0ms);
+}
+.principal { background: light-dark(#0b7064, #45cdb7); color: light-dark(#ffffff, #06211c); }
+.second { background: var(--papier); color: var(--encre); box-shadow: inset 0 0 0 1px var(--bord); }
+.actions a:active { transform: scale(0.97); }
+.mode { margin-top: 1.25rem; font-size: 1rem; color: var(--encre-2); }
+.suite { position: absolute; bottom: 26px; left: max(28px, calc(50vw - 640px)); font-size: 1rem; color: var(--encre-2); }
+
+/* --- Étapes --- */
+
+.nom { font-weight: 600; color: var(--vert); }
+.security .nom, .humain .nom { color: var(--ambre); }
+h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); line-height: 1.08; letter-spacing: -0.01em; }
+.nom + h2 { margin-top: 0.4rem; }
+.texte { margin-top: 1rem; max-width: 42ch; color: var(--encre-2); }
+.texte + * { margin-top: 1.6rem; }
+
+.bulles { display: grid; gap: 10px; }
+.bulles p { max-width: 90%; padding: 0.7rem 1rem; border-radius: 16px; background: var(--papier); box-shadow: inset 0 0 0 1px var(--bord); font-size: 1.05rem; }
+.bulles .client { justify-self: end; border-bottom-right-radius: 4px; background: light-dark(#0b7064, #1c6f62); color: #ffffff; box-shadow: none; }
+.bulles .sales { border-bottom-left-radius: 4px; }
+
+.fiche { display: grid; grid-template-columns: auto 1fr; gap: 0.55rem 1.5rem; padding: 1.1rem 1.3rem; border-radius: 14px; background: var(--papier); box-shadow: inset 0 0 0 1px var(--bord); }
+.fiche dt { color: var(--encre-2); }
+.fiche dd { font-weight: 600; }
+
+.attaque { position: relative; }
+.attaque p { padding: 1.1rem 1.3rem; border-radius: 14px; background: var(--papier); box-shadow: inset 0 0 0 1px var(--bord); color: var(--encre-2); }
+.tampon { display: inline-block; margin: -14px 0 0 1.1rem; padding: 0.2rem 0.9rem; border-radius: 8px; background: light-dark(#a34f0e, #f0a955); color: light-dark(#ffffff, #2a1503); font-family: var(--titre); font-size: 1.25rem; }
+
+.demande { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 1.1rem 1.3rem; border-radius: 14px; background: var(--papier); box-shadow: inset 0 0 0 1px var(--bord); }
+.demande p { font-weight: 600; }
+.badge { display: inline-block; padding: 0.15rem 0.8rem; border-radius: 99px; font-size: 1rem; font-weight: 600; background: light-dark(#f8e4d1, #3b2814); color: light-dark(#8a430c, #f3b777); }
+
+.echeances, .chiffres { display: flex; flex-wrap: wrap; gap: 0.75rem 2.25rem; }
+.echeances strong, .chiffres dd { display: block; font-family: var(--titre); font-size: 2.1rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.echeances span, .chiffres dt { color: var(--encre-2); }
+
+/* --- Fin --- */
+
+.limites li { padding: 1rem 0; border-top: 1px solid var(--bord); }
+.limites ul { margin-top: 1.5rem; }
+
+.portes { align-items: flex-end; }
+.portes .bloc { width: 100%; }
+.portes nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 1.75rem; }
+.porte {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 8.5rem;
+  box-sizing: border-box;
+  padding: 1.4rem 1.5rem;
+  border-radius: 18px;
+  background: var(--papier);
+  box-shadow: inset 0 0 0 1px var(--bord);
+  color: var(--encre);
+  text-decoration: none;
+  backdrop-filter: blur(6px);
+  transition: transform 220ms var(--sortie), background-color 220ms ease var(--retard, 0ms), color 220ms ease var(--retard, 0ms), box-shadow 220ms ease var(--retard, 0ms);
+}
+.porte strong { font-family: var(--titre); font-size: 1.6rem; line-height: 1.15; font-weight: 600; }
+.porte span { color: var(--encre-2); }
+.pied { margin-top: 2rem; font-size: 1rem; color: var(--encre-2); }
+
+@media (hover: hover) and (pointer: fine) {
+  .principal:hover { background: light-dark(#095a50, #63dbc8); }
+  .second:hover { background: light-dark(#ffffff, #1d4239); }
+  .porte:hover { transform: perspective(900px) translateY(-6px) rotateX(5deg); background: light-dark(#0b7064, #1c6f62); color: #ffffff; }
+  .porte:hover span { color: #dcf3ed; }
+}
+a:focus-visible { outline: 2px solid var(--vert); outline-offset: 3px; }
+
+/* --- Mouvement --- */
+
+/* Le soir, un texte change de couleur quand le ciel de la scène passe du clair au sombre. */
+.accueil, .accueil *:not(a) { transition: color 260ms ease var(--retard, 0ms), background-color 260ms ease var(--retard, 0ms), box-shadow 260ms ease var(--retard, 0ms); }
+
+.heros .bloc > * { animation: arriver 900ms var(--sortie) both; }
+.heros .bloc > :nth-child(2) { animation-delay: 90ms; }
+.heros .bloc > :nth-child(3) { animation-delay: 160ms; }
+.heros .bloc > :nth-child(4), .suite { animation-delay: 230ms; }
+.suite { animation: arriver 900ms var(--sortie) 1.6s both; }
+@keyframes arriver { from { opacity: 0; transform: perspective(900px) translateY(34px) rotateX(-24deg); } }
+
+/* Chaque texte se redresse en arrivant, puis bascule en partant. */
+@supports ((animation-timeline: view()) and (animation-range: 0% 100%)) {
+  .etape .bloc, .limites .bloc {
+    transform-origin: 50% 50%;
+    animation: passer linear both;
+    animation-timeline: view();
+    animation-range: cover 8% cover 92%;
+  }
+  .portes .bloc { animation: monter linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+  .heros { animation: quitter linear both; animation-timeline: view(); animation-range: exit 0% exit 70%; }
+}
+@keyframes passer {
+  0% { opacity: 0; transform: perspective(1000px) translateY(70px) rotateX(-26deg); }
+  30%, 66% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: perspective(1000px) translateY(-70px) rotateX(26deg); }
+}
+@keyframes monter { from { opacity: 0; transform: perspective(1000px) translateY(80px) rotateX(-20deg); } }
+@keyframes quitter { to { opacity: 0; transform: perspective(1000px) translateY(-40px) rotateX(18deg); } }
+
+/* --- Petits écrans : la scène en haut, le texte en bas --- */
+
+@media (max-width: 900px) {
+  .accueil { font-size: 1.0625rem; }
+  .ecran { padding: 84px 20px 28px; align-items: flex-end; }
+  .heros { align-items: flex-start; }
+  h1 { font-size: min(2.5rem, 8.7vw); }
+  .actions a { padding: 0.7rem 1.1rem; font-size: 1rem; }
+  /* Le texte est en bas de l'écran quand la caméra s'arrête devant l'agent. */
+  .etape { padding-bottom: calc(17.5vh + 24px); padding-bottom: calc(17.5dvh + 24px); }
+  .etape .bloc { animation-range: cover 0% cover 100%; }
+  .bloc, .heros .bloc { width: 100%; }
+  .chapeau { margin-top: 1rem; }
+  .actions { margin-top: 1.25rem; }
+  .suite { bottom: 14px; left: 20px; }
+  .texte + * { margin-top: 1.1rem; }
+  .portes nav { grid-template-columns: 1fr; gap: 10px; }
+  .porte { min-height: 0; padding: 1rem 1.2rem; }
+  .noms span { font-size: 0.75rem; }
+}
+
+.sans-decor .monde { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .accueil, .accueil *, .heros, .heros .bloc > *, .suite, .etape .bloc, .limites .bloc, .portes .bloc { animation: none; transition: none; }
+  .porte:hover { transform: none; }
+}

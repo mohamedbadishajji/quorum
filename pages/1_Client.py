@@ -13,7 +13,7 @@ import streamlit as st
 from agents.payment import calculer_echeances
 from core import config, ui
 from core.orchestrator import FINALES, REPONSES_ETAPE, SCENARIOS
-from core.schemas import Etape, ModePaiement, StatutPaiement
+from core.schemas import Agent, Etape, ModePaiement, StatutPaiement
 
 # (nom, description). Les noms sont fictifs et imposés : le journal les garde pour toujours.
 CLIENTS = {
@@ -22,7 +22,7 @@ CLIENTS = {
     "client3": ("Lina M.", "Client 3 : arrive après l'amélioration du script"),
     "libre": ("Visiteur", "Conversation libre"),
 }
-HAUTEUR_CHAT = 380  # le chat défile seul : la carte de l'offre reste visible à côté
+HAUTEUR_CHAT = 380  # le fil défile seul ; `page.css` adapte sa hauteur à la fenêtre
 RESULTATS = {
     StatutPaiement.REUSSI: "Réussi",
     StatutPaiement.REFUSE: "Refusé",
@@ -81,10 +81,10 @@ def afficher_offre() -> None:
     )
     reponses = (json.loads(e["contenu"]) for e in evenements)
     offre = next((r for r in reponses if r["formation_id"] in config.CATALOGUE), None)
-    st.subheader("Votre offre")
-    with st.container(border=True):
+    with st.container(key="relief_offre"):
+        st.caption("Votre offre")
         if offre is None:
-            st.caption("Aucune formation choisie pour le moment.")
+            st.markdown("Aucune formation choisie pour le moment.")
             return
         formation = config.CATALOGUE[offre["formation_id"]]
         st.markdown(f"**{formation.titre}**")
@@ -102,8 +102,8 @@ def afficher_paiement() -> None:
     )
     if paiement is None:
         return
-    st.subheader("Paiement simulé")
-    with st.container(border=True):
+    with st.container(key="panneau_paiement"):
+        st.subheader("Paiement simulé")
         ui.badge_statut(paiement["statut"])
         for echeance in ui.lire(
             "SELECT * FROM echeances WHERE demande_id = ? ORDER BY numero", paiement["demande_id"]
@@ -113,7 +113,12 @@ def afficher_paiement() -> None:
             st.markdown(f"**{ui.dt(echeance['montant'])}**, {etat} le {jour}")
 
 
-ui.entete("Trouvez votre formation en IA")
+ui.entete(
+    "Trouvez votre formation en IA",
+    "Démonstration : n'écrivez aucune donnée personnelle, aucun paiement n'est réel.",
+    [Agent.SALES, Agent.INTELLIGENCE],
+)
+colonne_chat, colonne_offre = st.columns([2, 1], gap="medium")
 
 # --- État de la conversation ---
 
@@ -132,9 +137,9 @@ messages = ui.lire(
 
 # --- Réglages de la démonstration ---
 
-with st.sidebar:
-    st.divider()
-    st.subheader("Réglages de la démonstration")
+with colonne_offre.popover(
+    "Réglages de la démonstration", icon=":material/tune:", width="stretch"
+):
     if conversation is None:
         scenario = st.selectbox("Client", list(CLIENTS), format_func=lambda c: CLIENTS[c][1])
     else:
@@ -152,11 +157,8 @@ with st.sidebar:
 
 # --- Page ---
 
-st.caption("Démonstration : n'écrivez aucune donnée personnelle, aucun paiement n'est réel.")
-colonne_chat, colonne_offre = st.columns([2, 1], gap="large")
-
-with colonne_chat:
-    fil = st.container(height=HAUTEUR_CHAT, border=False)
+with colonne_chat.container(key="panneau_chat"):
+    fil = st.container(height=HAUTEUR_CHAT, border=False, key="fil")
     with fil:
         for message in messages:
             tour = chat.tours.get(message["id"])
@@ -169,26 +171,27 @@ with colonne_chat:
     if etape in REPONSES_ETAPE and etape not in FINALES:
         attendre_la_decision()
 
+    suivant = message_suivant()
+    # La clé change à chaque message : un double clic n'envoie pas aussi le suivant.
+    clic = suivant and st.button(f"Envoyer : « {suivant} »", key=f"suivant_{len(messages)}")
+    if etape in FINALES:
+        invite = "Conversation terminée. Une nouvelle se lance dans les réglages."
+    elif etape in REPONSES_ETAPE:
+        invite = "Validation en cours…"
+    else:
+        invite = "Votre message"
+    # Dans la carte, et pas en bas de l'écran : Streamlit ferait défiler toute la page.
+    texte = st.chat_input(
+        invite,
+        max_chars=config.LONGUEUR_MAX,
+        disabled=etape in REPONSES_ETAPE,
+        submit_mode="disable",
+    )
+
 with colonne_offre:
     afficher_offre()
     afficher_paiement()
 
-suivant = message_suivant()
-with st.bottom:
-    # La clé change à chaque message : un double clic n'envoie pas aussi le suivant.
-    clic = suivant and st.button(f"Envoyer : « {suivant} »", key=f"suivant_{len(messages)}")
-if etape in FINALES:
-    invite = "Conversation terminée. Vous pouvez en commencer une nouvelle dans le menu."
-elif etape in REPONSES_ETAPE:
-    invite = "Validation en cours…"
-else:
-    invite = "Votre message"
-texte = st.chat_input(
-    invite,
-    max_chars=config.LONGUEUR_MAX,
-    disabled=etape in REPONSES_ETAPE,
-    submit_mode="disable",
-)
 if clic:
     texte = suivant
 if texte:

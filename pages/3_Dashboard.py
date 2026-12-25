@@ -14,7 +14,6 @@ from core.schemas import Agent, Indicateurs, Sentiment
 
 # Une seule couleur par graphique : les noms sont écrits sur l'axe. Contrastes vérifiés.
 VERT = "#00897b"
-ENCRE = "#16302b"
 COULEURS_SENTIMENTS = {
     Sentiment.POSITIF: VERT,
     Sentiment.NEUTRE: "#6b7f7b",
@@ -111,7 +110,7 @@ def tracer(figure: go.Figure, nom: str, hauteur: int, bas: int = 0) -> None:
     figure.update_layout(
         height=hauteur,
         margin={"l": 0, "r": 36, "t": 0, "b": bas},
-        font={"family": "Source Sans, sans-serif", "size": 16, "color": ENCRE},
+        font={"family": "Source Sans, sans-serif", "size": 16},
         xaxis={"visible": False, "fixedrange": True},
         yaxis={
             "fixedrange": True,
@@ -120,9 +119,10 @@ def tracer(figure: go.Figure, nom: str, hauteur: int, bas: int = 0) -> None:
             "ticksuffix": "  ",
         },
         transition={"duration": 500, "easing": "cubic-in-out"},
-        plot_bgcolor="#ffffff",
-        paper_bgcolor="#ffffff",
-        hoverlabel={"bgcolor": "#ffffff", "font": {"color": ENCRE, "size": 14}},
+        # Fonds transparents : `page.css` donne la couleur des textes, de jour comme de nuit.
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        hoverlabel={"font": {"size": 14}},
     )
     st.plotly_chart(figure, key=nom, theme=None, config={"displayModeBar": False})
 
@@ -159,12 +159,7 @@ def afficher_satisfaction(i: Indicateurs) -> None:
                 text=[pourcentage(nombre / total) if nombre / total >= 0.08 else ""],
                 textposition="inside",
                 insidetextanchor="start",
-                textfont={"color": "#ffffff"},
-                marker={
-                    "color": COULEURS_SENTIMENTS[sentiment],
-                    "cornerradius": 4,
-                    "line": {"color": "#ffffff", "width": 2},
-                },
+                marker={"color": COULEURS_SENTIMENTS[sentiment], "cornerradius": 4},
                 hovertemplate="<b>%{x}</b> conversations<br>%{fullData.name}<extra></extra>",
             )
             for sentiment, nombre in i.satisfaction.items()
@@ -179,11 +174,22 @@ def afficher_satisfaction(i: Indicateurs) -> None:
     tracer(figure, "satisfaction", 84, bas=44)
 
 
+def carte(colonne, nom: str, titre: str, legende: str):
+    """Une carte du bas de page. Elle se redresse quand elle entre dans l'écran."""
+    boite = colonne.container(key=f"carte_{nom}")
+    boite.subheader(titre)
+    boite.caption(legende)
+    return boite
+
+
 def afficher_graphiques(i: Indicateurs) -> None:
-    gauche, droite = st.columns(2, gap="large")
-    with gauche:
-        st.subheader("Objections des clients")
-        st.caption("Nombre de conversations. Objections repérées par Customer Intelligence.")
+    gauche, droite = st.columns(2, gap="medium")
+    with carte(
+        gauche,
+        "objections",
+        "Objections des clients",
+        "Nombre de conversations. Objections repérées par Customer Intelligence.",
+    ):
         if any(i.objections.values()):
             barres(
                 "objections",
@@ -192,25 +198,29 @@ def afficher_graphiques(i: Indicateurs) -> None:
             )
         else:
             st.info("Aucune objection repérée.")
-    with droite:
-        st.subheader("Paiements par statut")
-        st.caption("Tous les paiements sont simulés.")
+    with carte(droite, "paiements", "Paiements par statut", "Tous les paiements sont simulés."):
         if any(i.paiements.values()):
             barres("paiements", [(ui.STATUTS[s][0], n) for s, n in i.paiements.items()], "demandes")
         else:
             st.info("Aucune demande de paiement.")
 
-    gauche, droite = st.columns(2, gap="large")
-    with gauche:
-        st.subheader("Satisfaction des clients")
-        st.caption("Sentiment estimé par Customer Intelligence en fin de conversation.")
+    gauche, droite = st.columns(2, gap="medium")
+    with carte(
+        gauche,
+        "satisfaction",
+        "Satisfaction des clients",
+        "Sentiment estimé par Customer Intelligence en fin de conversation.",
+    ):
         if any(i.satisfaction.values()):
             afficher_satisfaction(i)
         else:
             st.info("Aucune conversation analysée.")
-    with droite:
-        st.subheader("Alertes par type")
-        st.caption("Ce que Security a bloqué ou signalé. Le détail est sur la page Validation.")
+    with carte(
+        droite,
+        "alertes",
+        "Alertes par type",
+        "Ce que Security a bloqué ou signalé. Le détail est sur la page Validation.",
+    ):
         alertes = [(ui.REGLES[r], n) for r, n in i.alertes.items() if n]
         if alertes:
             barres("alertes", alertes, "alertes")
@@ -279,15 +289,15 @@ def afficher_journal() -> None:
 
 # --- Page ---
 
-ui.entete("Dashboard")
+ui.entete(
+    "Dashboard",
+    "Données simulées. L'agent Financial Analyst fait tous les calculs en SQL, sans modèle de"
+    " langage. La page se met à jour seule.",
+    [Agent.ANALYST, Agent.PAYMENT],
+)
 ui.orchestrateur()  # crée la base au premier lancement
-scene.styler_la_page()
 evenement = dernier_evenement()
 indicateurs = indicateurs_a_jour()
-st.caption(
-    "Données simulées. L'agent Financial Analyst fait tous les calculs en SQL, sans modèle de"
-    " langage. La page se met à jour seule."
-)
 if indicateurs.par_jour:
     vue, chiffres = st.columns([7, 2], gap="medium")
     with vue:
@@ -309,5 +319,6 @@ if indicateurs.par_jour:
 else:
     st.info("Aucune conversation pour l'instant. Ouvrez la page Client pour en commencer une.")
     afficher_chiffres(indicateurs)
-afficher_journal()
+with st.container(key="panneau_journal"):
+    afficher_journal()
 surveiller(evenement)
