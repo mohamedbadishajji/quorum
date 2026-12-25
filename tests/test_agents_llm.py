@@ -145,6 +145,39 @@ def test_analyse_impossible_n_enregistre_rien(conn, p, modeles, enregistrer, con
     assert compter(conn, "analyses") == 0
 
 
+# --- Contenu des prompts ---
+
+
+def noms_et_valeurs(noeud) -> set[str]:
+    """Tous les champs d'un schéma JSON et toutes les valeurs permises."""
+    if isinstance(noeud, list):
+        return set().union(*map(noms_et_valeurs, noeud))
+    if not isinstance(noeud, dict):
+        return set()
+    trouves = set(noeud.get("properties", ())) | set(noeud.get("enum", ()))
+    return trouves.union(*map(noms_et_valeurs, noeud.values()))
+
+
+@pytest.mark.parametrize("agent", SCHEMAS)
+def test_prompt_explique_chaque_champ_et_chaque_valeur(agent):
+    prompt = charger_prompt(agent)
+    attendus = noms_et_valeurs(SCHEMAS[agent].model_json_schema())
+    assert len(attendus) > 10
+    assert [nom for nom in sorted(attendus) if f"`{nom}`" not in prompt] == []
+
+
+@pytest.mark.parametrize("agent", SCHEMAS)
+def test_exemples_du_prompt_valides(agent):
+    """Un exemple faux apprendrait une erreur au modèle."""
+    exemples = re.findall(r"```json\n(.*?)```", charger_prompt(agent), re.DOTALL)
+    assert exemples
+    for exemple in exemples:
+        reponse = SCHEMAS[agent].model_validate_json(exemple)
+        if agent == "sales" and reponse.montant_annonce is not None:
+            prix = config.CATALOGUE[reponse.formation_id].prix
+            assert reponse.montant_annonce * 1000 == prix
+
+
 # --- Réponses enregistrées de la démo ---
 
 
