@@ -23,7 +23,10 @@ export default function ({ parentElement }) {
   const fin = new AbortController();
   const options = { signal: fin.signal };
 
-  const afficherTheme = () => bouton.setAttribute("aria-checked", estNuit());
+  const afficherTheme = () => {
+    bouton.setAttribute("aria-checked", estNuit());
+    document.documentElement.classList.toggle("nuit", estNuit()); // lu par `page.css`
+  };
   const veille = new MutationObserver(afficherTheme);
   veille.observe(app(), { attributes: true, attributeFilter: ["class"] });
   afficherTheme();

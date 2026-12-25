@@ -100,6 +100,41 @@ def test_mouvement_reduit_respecte(fichier):
         assert "@media (prefers-reduced-motion: reduce)" in code
 
 
+# --- Polices ---
+
+POLICES = config.RACINE / "static"
+
+
+def test_polices_fournies_avec_le_projet():
+    """La démo est hors ligne : chaque police annoncée est un fichier du projet, avec sa licence."""
+    tout = reglages()
+    assert tout["server"]["enableStaticServing"]
+    familles = {p["family"]: p["url"] for p in tout["theme"]["fontFaces"]}
+    assert len(familles) == 2
+    for adresse in familles.values():
+        fichier = POLICES / adresse.removeprefix("app/static/")
+        assert fichier.read_bytes()[:4] == b"wOF2"
+        assert "SIL OPEN FONT LICENSE" in fichier.with_name(f"{fichier.stem}-LICENSE.txt").read_text("utf-8").upper()
+    for usage in ("font", "headingFont"):
+        assert tout["theme"][usage].split(",")[0].strip("' ") in familles
+
+
+def test_dossier_public_sans_autre_fichier():
+    """Tout ce qui est dans `static/` peut être lu depuis le navigateur."""
+    assert {f.suffix for f in POLICES.rglob("*") if f.is_file()} == {".woff2", ".txt"}
+
+
+@pytest.mark.parametrize(
+    ("page", "titre"),
+    [(CLIENT, "Trouvez votre formation en IA"), (VALIDATION, "Validation humaine"), (DASHBOARD, "Dashboard")],
+)
+def test_titre_et_resume_de_chaque_page(page, titre):
+    enseigne = json.loads(composant(ouvrir(page), "enseigne"))
+    assert enseigne["titre"] == titre
+    assert enseigne["resume"].endswith(".")
+    assert enseigne["agents"]
+
+
 # --- Le récit de l'accueil ---
 
 

@@ -5,7 +5,6 @@
   --ambre: light-dark(#a34f0e, #f0a955);
   --papier: light-dark(rgba(255, 255, 255, 0.82), rgba(20, 48, 42, 0.86));
   --bord: light-dark(#cfdcd7, #2a4f46);
-  --titre: Bahnschrift, "DIN Alternate", "Source Sans", sans-serif;
   --sortie: cubic-bezier(0.23, 1, 0.32, 1);
   position: relative;
   color: var(--encre);
@@ -16,7 +15,7 @@
 }
 h1, h2, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-h1, h2 { font-family: var(--titre); font-weight: 600; text-wrap: balance; }
+h2 { text-wrap: balance; }
 
 /* La scène reste en place pendant que les textes défilent devant elle. */
 .monde { position: sticky; z-index: 0; top: 0; height: 100vh; height: 100dvh; margin-bottom: -100vh; margin-bottom: -100dvh; }
@@ -48,10 +47,11 @@ canvas { display: block; width: 100%; height: 100%; }
 
 /* --- Titre --- */
 
-h1 { font-size: clamp(2.5rem, 4.5vw, 4.4rem); line-height: 1.04; letter-spacing: -0.015em; }
-h1 span { display: block; white-space: nowrap; }
+h1 { font-size: clamp(2.2rem, 3.95vw, 3.9rem); line-height: 1.06; }
+h1 .ligne { white-space: nowrap; }
 .heros .bloc { width: min(42rem, 48vw); }
-.chapeau { margin-top: 1.5rem; max-width: 34ch; font-size: clamp(1.1rem, 1.45vw, 1.35rem); color: var(--encre-2); }
+.chapeau, .mode { max-width: min(32vw, 28rem); text-wrap: balance; } /* à droite commence la première bille */
+.chapeau { margin-top: 1.5rem; font-size: clamp(1.1rem, 1.45vw, 1.35rem); color: var(--encre-2); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 2rem; }
 .actions a {
   padding: 0.75rem 1.5rem;
@@ -70,7 +70,7 @@ h1 span { display: block; white-space: nowrap; }
 
 .nom { font-weight: 600; color: var(--vert); }
 .security .nom, .humain .nom { color: var(--ambre); }
-h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); line-height: 1.08; letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.75rem, 2.9vw, 2.75rem); line-height: 1.1; }
 .nom + h2 { margin-top: 0.4rem; }
 .texte { margin-top: 1rem; max-width: 42ch; color: var(--encre-2); }
 .texte + * { margin-top: 1.6rem; }
@@ -86,14 +86,14 @@ h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); line-height: 1.08; letter-spacing: -
 
 .attaque { position: relative; }
 .attaque p { padding: 1.1rem 1.3rem; border-radius: 14px; background: var(--papier); box-shadow: inset 0 0 0 1px var(--bord); color: var(--encre-2); }
-.tampon { display: inline-block; margin: -14px 0 0 1.1rem; padding: 0.2rem 0.9rem; border-radius: 8px; background: light-dark(#a34f0e, #f0a955); color: light-dark(#ffffff, #2a1503); font-family: var(--titre); font-size: 1.25rem; }
+.tampon { display: inline-block; margin: -14px 0 0 1.1rem; padding: 0.25rem 0.9rem; border-radius: 8px; font-weight: 700; background: light-dark(#a34f0e, #f0a955); color: light-dark(#ffffff, #2a1503); font-family: var(--titre); font-size: 1.25rem; }
 
 .demande { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 1.1rem 1.3rem; border-radius: 14px; background: var(--papier); box-shadow: inset 0 0 0 1px var(--bord); }
 .demande p { font-weight: 600; }
 .badge { display: inline-block; padding: 0.15rem 0.8rem; border-radius: 99px; font-size: 1rem; font-weight: 600; background: light-dark(#f8e4d1, #3b2814); color: light-dark(#8a430c, #f3b777); }
 
 .echeances, .chiffres { display: flex; flex-wrap: wrap; gap: 0.75rem 2.25rem; }
-.echeances strong, .chiffres dd { display: block; font-family: var(--titre); font-size: 2.1rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.echeances strong, .chiffres dd { display: block; font-family: var(--titre); font-size: 1.95rem; font-weight: 680; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .echeances span, .chiffres dt { color: var(--encre-2); }
 
 /* --- Fin --- */
@@ -119,7 +119,7 @@ h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); line-height: 1.08; letter-spacing: -
   backdrop-filter: blur(6px);
   transition: transform 220ms var(--sortie), background-color 220ms ease var(--retard, 0ms), color 220ms ease var(--retard, 0ms), box-shadow 220ms ease var(--retard, 0ms);
 }
-.porte strong { font-family: var(--titre); font-size: 1.6rem; line-height: 1.15; font-weight: 600; }
+.porte strong { font-family: var(--titre); font-size: 1.45rem; line-height: 1.2; font-variation-settings: "wdth" 100, "wght" 680; transition: font-variation-settings 320ms var(--sortie); }
 .porte span { color: var(--encre-2); }
 .pied { margin-top: 2rem; font-size: 1rem; color: var(--encre-2); }
 
@@ -128,15 +128,16 @@ h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); line-height: 1.08; letter-spacing: -
   .second:hover { background: light-dark(#ffffff, #1d4239); }
   .porte:hover { transform: perspective(900px) translateY(-6px) rotateX(5deg); background: light-dark(#0b7064, #1c6f62); color: #ffffff; }
   .porte:hover span { color: #dcf3ed; }
+  .porte:hover strong { font-variation-settings: "wdth" 140, "wght" 820; }
 }
 a:focus-visible { outline: 2px solid var(--vert); outline-offset: 3px; }
 
 /* --- Mouvement --- */
 
 /* Le soir, un texte change de couleur quand le ciel de la scène passe du clair au sombre. */
-.accueil, .accueil *:not(a) { transition: color 260ms ease var(--retard, 0ms), background-color 260ms ease var(--retard, 0ms), box-shadow 260ms ease var(--retard, 0ms); }
+.accueil, .accueil *:not(a, .lettre, .porte strong) { transition: color 260ms ease var(--retard, 0ms), background-color 260ms ease var(--retard, 0ms), box-shadow 260ms ease var(--retard, 0ms); }
 
-.heros .bloc > * { animation: arriver 900ms var(--sortie) both; }
+.heros .bloc > :not(h1) { animation: arriver 900ms var(--sortie) both; }
 .heros .bloc > :nth-child(2) { animation-delay: 90ms; }
 .heros .bloc > :nth-child(3) { animation-delay: 160ms; }
 .heros .bloc > :nth-child(4), .suite { animation-delay: 230ms; }
@@ -153,7 +154,25 @@ a:focus-visible { outline: 2px solid var(--vert); outline-offset: 3px; }
   }
   .portes .bloc { animation: monter linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
   .heros { animation: quitter linear both; animation-timeline: view(); animation-range: exit 0% exit 70%; }
+
+  /* Les titres du récit s'ouvrent lettre par lettre avec le défilement, puis se replient. */
+  .etape, .limites, .portes { view-timeline-name: --ecran; }
+  :is(.etape, .limites, .portes) .titre.pret .lettre {
+    animation: deplier linear both, replier linear forwards;
+    animation-timeline: --ecran;
+    animation-range:
+      cover calc(20% + var(--i) * 0.4%) cover calc(33% + var(--i) * 0.4%),
+      cover calc(64% + var(--i) * 0.4%) cover calc(80% + var(--i) * 0.4%);
+  }
+  /* Security tamponne le message refusé. */
+  .tampon { animation: tamponner linear both; animation-timeline: --ecran; animation-range: cover 40% cover 47%; }
 }
+@keyframes deplier {
+  0% { opacity: 0; font-variation-settings: "wdth" 50, "wght" 100; }
+  60% { opacity: 1; font-variation-settings: "wdth" 90, "wght" 900; }
+}
+@keyframes replier { to { font-variation-settings: "wdth" 50, "wght" 100; } }
+@keyframes tamponner { from { opacity: 0; transform: scale(2.4) rotate(-9deg); } }
 @keyframes passer {
   0% { opacity: 0; transform: perspective(1000px) translateY(70px) rotateX(-26deg); }
   30%, 66% { opacity: 1; transform: none; }
@@ -162,18 +181,26 @@ a:focus-visible { outline: 2px solid var(--vert); outline-offset: 3px; }
 @keyframes monter { from { opacity: 0; transform: perspective(1000px) translateY(80px) rotateX(-20deg); } }
 @keyframes quitter { to { opacity: 0; transform: perspective(1000px) translateY(-40px) rotateX(18deg); } }
 
+@media (min-width: 901px) and (max-width: 1200px) {
+  .actions a { padding: 0.7rem 1rem; font-size: 1rem; }
+}
+@media (min-width: 901px) and (max-width: 1000px) {
+  .actions { max-width: 32vw; }
+}
+
 /* --- Petits écrans : la scène en haut, le texte en bas --- */
 
 @media (max-width: 900px) {
   .accueil { font-size: 1.0625rem; }
   .ecran { padding: 84px 20px 28px; align-items: flex-end; }
   .heros { align-items: flex-start; }
-  h1 { font-size: min(2.5rem, 8.7vw); }
-  .actions a { padding: 0.7rem 1.1rem; font-size: 1rem; }
+  h1 { font-size: min(2.5rem, 7.3vw); }
+  .actions a { padding: 0.7rem 0.9rem; font-size: 0.95rem; }
   /* Le texte est en bas de l'écran quand la caméra s'arrête devant l'agent. */
   .etape { padding-bottom: calc(17.5vh + 24px); padding-bottom: calc(17.5dvh + 24px); }
   .etape .bloc { animation-range: cover 0% cover 100%; }
   .bloc, .heros .bloc { width: 100%; }
+  .chapeau, .mode { max-width: 34rem; }
   .chapeau { margin-top: 1rem; }
   .actions { margin-top: 1.25rem; }
   .suite { bottom: 14px; left: 20px; }
@@ -183,9 +210,14 @@ a:focus-visible { outline: 2px solid var(--vert); outline-offset: 3px; }
   .noms span { font-size: 0.75rem; }
 }
 
+@media (max-width: 380px) {
+  .actions { gap: 10px; }
+  .actions a { padding: 0.75rem; font-size: 0.875rem; }
+}
+
 .sans-decor .monde { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .accueil, .accueil *, .heros, .heros .bloc > *, .suite, .etape .bloc, .limites .bloc, .portes .bloc { animation: none; transition: none; }
+  .accueil, .accueil *, .accueil .titre.pret .lettre, .tampon, .heros, .heros .bloc > :not(h1), .suite, .etape .bloc, .limites .bloc, .portes .bloc { animation: none; transition: none; }
   .porte:hover { transform: none; }
 }

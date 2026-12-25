@@ -1,5 +1,5 @@
 // Accueil : le récit d'une vente. Le défilement fait avancer la caméra d'un agent à l'autre.
-// Collé à la suite de `monde.js` par `core/decor/__init__.py`.
+// Collé à la suite de `monde.js` et `lettres.js` par `core/decor/__init__.py`.
 
 const RAYON = 4.6; // distance entre un agent et l'orchestrateur
 const TAILLE = 0.72;
@@ -9,6 +9,7 @@ const ORDRE = [
 const PAS = (Math.PI * 2) / ORDRE.length;
 const ETROIT = 900; // comme dans `accueil.css`
 const ARRIVEE_MS = 2100;
+const ACCROCHE = "Six agents vendent.\nAucun n'encaisse seul.";
 
 const autour = (angle, rayon, y) => [Math.sin(angle) * rayon, y, Math.cos(angle) * rayon];
 const place = (n) => autour(n * PAS, RAYON, TAILLE);
@@ -56,6 +57,12 @@ class Recit {
     this.souris = { x: 0, y: 0, vx: 0, vy: 0 };
     this.debut = performance.now() + 120;
     this.racine.addEventListener("click", (e) => this.suivre(e), { signal: this.fin.signal });
+    this.fixes = [
+      new Titre(this.un("h1"), ACCROCHE),
+      ...["limites", "portes"].map((nom) => this.un(`.${nom} h2`)).map((h2) => new Titre(h2, h2.textContent)),
+    ];
+    this.titres = [];
+    suivreLaSouris(() => [...this.fixes, ...this.titres], this.fin.signal);
   }
 
   ecrire(data) {
@@ -63,9 +70,12 @@ class Recit {
     if (cle === this.cle) return;
     this.cle = cle;
     this.un(".mode").textContent = data.mode;
+    this.titres = [];
     this.un(".etapes").replaceChildren(...data.etapes.map((e) => {
       const preuve = Object.entries(e.preuve).map(([type, contenu]) => PREUVES[type](contenu));
-      const bloc = creer("div", "bloc", [creer("p", "nom", e.nom), creer("h2", "", e.titre), creer("p", "texte", e.texte), ...preuve]);
+      const titre = creer("h2");
+      this.titres.push(new Titre(titre, e.titre));
+      const bloc = creer("div", "bloc", [creer("p", "nom", e.nom), titre, creer("p", "texte", e.texte), ...preuve]);
       return creer("section", `ecran etape ${e.agent}`, [bloc]);
     }));
     this.un(".limites ul").replaceChildren(...data.limites.map((texte) => creer("li", "", texte)));
@@ -146,9 +156,11 @@ class Recit {
     const fin = this.centres.length - 1;
     let v;
     if (n === 0) {
+      // Sur un grand écran, le texte s'éloigne du bord : la scène se décale avec lui.
+      const bord = Math.max(0.055, 0.5 - 640 / this.canvas.clientWidth);
       v = {
-        oeil: etroit ? [6.2, 6.4, 10.4] : [5.2, 4.4, 10.2], cible: [0, 0.7, 0], focale: etroit ? 1.55 : 2.2,
-        decalage: etroit ? [0, -0.42] : [0.35 * format, -0.14], message: [0.6, 0.5, 2.5], puissance: 2.3,
+        oeil: etroit ? [6.2, 6.4, 10.4] : [5.2, 4.4, 10.2], cible: [0, 0.7, 0], focale: etroit ? 1.48 : 2.12 * Math.min(1, format / 1.75),
+        decalage: etroit ? [0, -0.42] : [(0.36 + (bord - 0.055) * 0.5) * format, -0.14], message: [0.6, 0.5, 2.5], puissance: 2.3,
       };
     } else if (n <= ORDRE.length) {
       const angle = (n - 1) * PAS;
@@ -257,7 +269,8 @@ class Recit {
       const demi = nom.offsetWidth / 2;
       // Un nom posé sur un agent plus proche serait illisible.
       const cache = disques.some((a) => a.z < d.z - 0.1 && Math.hypot(Math.max(0, Math.abs(a.x - d.x) - demi), a.y - y - 9) < a.r + 6);
-      nom.style.opacity = cache || d.x + demi > l || d.x < demi ? 0 : 1;
+      const enBas = this.etroit && y > h - 62; // la place de « Faites défiler »
+      nom.style.opacity = cache || enBas || d.x + demi > l || d.x < demi ? 0 : 1;
       nom.style.transform = `translate(${(d.x - demi).toFixed(1)}px, ${y.toFixed(1)}px)`;
     });
   }

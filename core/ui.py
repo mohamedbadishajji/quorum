@@ -112,10 +112,7 @@ def ouvrir_page(titre: str) -> None:
 def entete(titre: str, resume: str, agents: list[Agent]) -> None:
     """Barre du haut, puis titre de la page avec ses agents en 3D."""
     ouvrir_page(titre)
-    with st.container(key="enseigne"):
-        st.title(titre)
-        st.caption(resume)
-        decor.enseigne(agents)
+    decor.enseigne(titre, resume, agents)
 
 
 def orchestrateur() -> Orchestrateur:

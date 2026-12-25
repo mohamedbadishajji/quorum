@@ -3,6 +3,8 @@
 [server]
 # Seul cet ordinateur peut ouvrir l'application. Sans cette ligne, tout le Wi-Fi le pourrait.
 address = "localhost"
+# Rend lisible le dossier `static/`, qui ne contient que les polices et leurs licences.
+enableStaticServing = true
 
 [browser]
 # Aucune statistique d'usage n'est envoyée.
@@ -15,12 +17,23 @@ toolbarMode = "viewer"
 # Le menu est dessiné par `core/ui.py`.
 showSidebarNavigation = false
 
-# Bahnschrift est installée avec Windows. Ailleurs, le navigateur prend la police suivante.
+# Anybody change de largeur et d'épaisseur : `core/decor/lettres.css` l'anime dans les titres.
 [theme]
-headingFont = "Bahnschrift, 'DIN Alternate', 'Source Sans', sans-serif"
-headingFontWeights = 600
+font = "'Instrument Sans', 'Source Sans', sans-serif"
+headingFont = "Anybody, 'Instrument Sans', 'Source Sans', sans-serif"
+headingFontWeights = 700
 baseRadius = "12px"
 buttonRadius = "full"
+
+[[theme.fontFaces]]
+family = "Anybody"
+url = "app/static/anybody.woff2"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/instrument-sans.woff2"
+weight = "400 700"
 
 # Les deux thèmes définissent les mêmes couleurs. Le bouton jour et nuit passe de l'un à l'autre.
 [theme.light]

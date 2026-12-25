@@ -78,7 +78,9 @@ def tout(at: AppTest) -> str:
     """Tout ce qui est écrit sur la page."""
     blocs = (at.title, at.subheader, at.markdown, at.caption, at.text, at.info, at.warning)
     tables = [str(d.value.to_dict()) for d in at.dataframe]
-    return "\n".join([str(e.value) for bloc in blocs for e in bloc] + tables)
+    titre = json.loads(composant(at, "enseigne") or "{}")  # le titre et la légende de la page
+    dessine = [titre.get("titre", ""), titre.get("resume", "")]
+    return "\n".join([str(e.value) for bloc in blocs for e in bloc] + tables + dessine)
 
 
 def ouvrir_validation() -> AppTest:

@@ -1,20 +1,38 @@
-// Titre de page : les agents qui travaillent sur cette page, posés à droite du titre.
-// Collé à la suite de `monde.js` par `core/decor/__init__.py`.
+// Titre de page : ses lettres animées, et à droite les agents qui travaillent sur la page.
+// Collé à la suite de `monde.js` et `lettres.js` par `core/decor/__init__.py`.
 
 const ENSEIGNES = new WeakMap();
 
 export default function ({ data, parentElement }) {
-  if (!ENSEIGNES.has(parentElement)) {
-    try {
-      ENSEIGNES.set(parentElement, new Enseigne(parentElement.querySelector("canvas"), data.agents));
-    } catch (erreur) {
-      console.warn("Décor 3D indisponible :", erreur.message);
-      return undefined;
-    }
-  }
-  return () => {
+  const cle = JSON.stringify(data);
+  const arreter = () => {
     ENSEIGNES.get(parentElement)?.arreter();
     ENSEIGNES.delete(parentElement);
+  };
+  // La page se relance à chaque clic : son titre ne se rejoue que s'il a changé.
+  if (ENSEIGNES.get(parentElement)?.cle !== cle) {
+    arreter();
+    ENSEIGNES.set(parentElement, { cle, ...montrer(parentElement, data) });
+  }
+  return arreter;
+}
+
+function montrer(parent, { titre, resume, agents }) {
+  const fin = new AbortController();
+  const lettres = new Titre(parent.querySelector("h1"), titre);
+  parent.querySelector("p").textContent = resume;
+  suivreLaSouris(() => [lettres], fin.signal);
+  let billes;
+  try {
+    billes = new Enseigne(parent.querySelector("canvas"), agents);
+  } catch (erreur) {
+    console.warn("Décor 3D indisponible :", erreur.message); // le titre reste lisible
+  }
+  return {
+    arreter() {
+      fin.abort();
+      billes?.arreter();
+    },
   };
 }
 

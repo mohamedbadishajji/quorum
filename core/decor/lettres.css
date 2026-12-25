@@ -1,0 +1,28 @@
+/* Titres vivants. Commun à l'accueil et aux titres de page, collé devant leur style. */
+.titre { font-family: var(--titre); font-weight: 680; letter-spacing: 0; }
+.ligne { display: block; }
+.mot { display: inline-block; white-space: nowrap; }
+.lettre {
+  display: inline-flex;
+  justify-content: center;
+  white-space: pre;
+  /* Plus la lettre est épaisse, plus elle est étroite : elle garde sa place et ne touche pas ses voisines. */
+  --poids: calc(var(--gras, 680) + var(--pres, 0) * (900 - var(--gras, 680)));
+  font-variation-settings: "wdth" calc(100 + (680 - var(--poids)) * 0.045), "wght" var(--poids);
+  translate: 0 calc(var(--pres, 0) * -0.08em);
+  transition:
+    font-variation-settings 420ms cubic-bezier(0.23, 1, 0.32, 1) calc(var(--retard, 0ms) + var(--i) * var(--onde, 0ms)),
+    translate 420ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* L'arrivée : une vague part de la première lettre. */
+.titre:not(.pret) .lettre { opacity: 0; }
+.titre.pret .lettre { animation: ouvrir 1000ms cubic-bezier(0.23, 1, 0.32, 1) calc(var(--i) * 26ms) backwards; }
+@keyframes ouvrir {
+  0% { opacity: 0; translate: 0 0.3em; font-variation-settings: "wdth" 50, "wght" 100; }
+  45% { opacity: 1; translate: 0 0; font-variation-settings: "wdth" 90, "wght" 900; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titre.pret .lettre { animation: none; transition: none; }
+}

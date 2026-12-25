@@ -20,15 +20,15 @@ _barre = st.components.v2.component(
 )
 _enseigne = st.components.v2.component(
     "enseigne",
-    html='<canvas aria-hidden="true"></canvas>',
-    css="canvas { position: absolute; inset: 0; width: 100%; height: 100%; }",
-    js=_texte("monde.js", "enseigne.js"),
+    html=_texte("enseigne.html"),
+    css=_texte("lettres.css", "enseigne.css"),
+    js=_texte("monde.js", "lettres.js", "enseigne.js"),
 )
 _accueil = st.components.v2.component(
     "accueil",
     html=_texte("accueil.html"),
-    css=_texte("accueil.css"),
-    js=_texte("monde.js", "accueil.js"),
+    css=_texte("lettres.css", "accueil.css"),
+    js=_texte("monde.js", "lettres.js", "accueil.js"),
 )
 
 
@@ -41,9 +41,10 @@ def bouton_jour_nuit() -> None:
     _barre(key="jour_nuit", width="content")
 
 
-def enseigne(agents: list[str]) -> None:
-    """Les agents qui travaillent sur la page, en 3D derrière son titre."""
-    _enseigne(key="enseigne_3d", data={"agents": agents})
+def enseigne(titre: str, resume: str, agents: list[str]) -> None:
+    """Titre animé d'une page, devant les agents qui y travaillent, en 3D."""
+    with st.container(key="enseigne"):
+        _enseigne(key="titre", data={"titre": titre, "resume": resume, "agents": agents})
 
 
 def accueil(recit: dict) -> None:
