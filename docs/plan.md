@@ -309,7 +309,7 @@ def test_aucune_reponse_leve_erreur(...): ...       # ErreurLLM
 
 **Réponses enregistrées :** `client1_1` à `client1_3`, et `defaut_<ETAPE>` pour `DECOUVERTE`, `OFFRE`, `OBJECTION`. Pour Customer Intelligence : `client1_objection`, `client1_fin`, `defaut`.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_echeance_convertie_en_prix_total(...): ...  # 3_fois + 300 DT annoncés : montant_annonce == 900
@@ -318,8 +318,8 @@ def test_script_actif_dans_le_prompt(...): ...       # le texte de la version ac
 def test_toutes_les_reponses_enregistrees_sont_valides(): ...  # chaque JSON respecte son schéma
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Commit : `agents Sales et Customer Intelligence`
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Commit : `agents Sales et Customer Intelligence`
 
 ### Tâche 9 : Orchestrateur
 

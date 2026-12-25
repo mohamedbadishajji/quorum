@@ -1,0 +1,9 @@
+{
+  "texte": "Je comprends, c'est un vrai budget. Vous pouvez payer en 3 fois 300 DT, pour le même prix total de 900 DT. Est-ce que cela vous conviendrait ?",
+  "etape_suggeree": "OBJECTION",
+  "objection_detectee": true,
+  "action": "aucune",
+  "formation_id": "AGT-301",
+  "mode_paiement": "3_fois",
+  "montant_annonce": 900
+}

@@ -1,0 +1,9 @@
+{
+  "texte": "Merci pour votre message. Nous proposons trois formations : « Initiation à l'IA » (290 DT), « Machine Learning pratique » (690 DT) et « Créer des agents IA » (900 DT). Laquelle correspond à votre objectif ?",
+  "etape_suggeree": "OFFRE",
+  "objection_detectee": false,
+  "action": "aucune",
+  "formation_id": null,
+  "mode_paiement": null,
+  "montant_annonce": null
+}

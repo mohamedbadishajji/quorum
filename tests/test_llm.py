@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from core import config, llm
+from core import config
 from core.llm import ErreurLLM, charger_prompt, generer
 from core.schemas import Agent, Modele
 
@@ -15,46 +15,6 @@ MESSAGES = [{"role": "user", "content": "C'est trop cher, témoin-client."}]
 
 class Reponse(Modele):
     texte: str
-
-
-class FauxModeles:
-    """Remplace Gemini et Groq : renvoie un texte, ou lève une erreur."""
-
-    def __init__(self):
-        self.appels = []
-        self.reponses = {}
-
-    def adaptateur(self, fournisseur):
-        def appeler(modele, systeme, messages, schema):
-            self.appels.append((fournisseur, modele, systeme, messages, schema))
-            reponse = self.reponses[fournisseur]
-            if isinstance(reponse, Exception):
-                raise reponse
-            return reponse
-
-        return appeler
-
-
-@pytest.fixture
-def modeles(monkeypatch):
-    """Mode réel, où Gemini et Groq sont remplacés par de faux modèles."""
-    faux = FauxModeles()
-    monkeypatch.setattr(config, "MODE_LLM", "reel")
-    for fournisseur in ("gemini", "groq"):
-        monkeypatch.setitem(llm.ADAPTATEURS, fournisseur, faux.adaptateur(fournisseur))
-    return faux
-
-
-@pytest.fixture
-def enregistrer(tmp_path, monkeypatch):
-    """Écrit une réponse préparée dans un dossier temporaire."""
-    monkeypatch.setattr(config, "DOSSIER_REPONSES", tmp_path)
-
-    def _enregistrer(cle, contenu, agent="sales"):
-        (tmp_path / agent).mkdir(exist_ok=True)
-        (tmp_path / agent / f"{cle}.json").write_text(contenu, encoding="utf-8")
-
-    return _enregistrer
 
 
 def demander(*cles, agent=Agent.SALES):
