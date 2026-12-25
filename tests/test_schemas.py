@@ -59,6 +59,13 @@ def test_reponse_sales_sans_offre():
     assert (r.formation_id, r.mode_paiement, r.montant_annonce) == (None, None, None)
 
 
+@pytest.mark.parametrize("montant", ["1e999", "NaN"])
+def test_montant_infini_refuse(montant):
+    """Un tel nombre ferait planter la conversion en millimes."""
+    with pytest.raises(ValidationError):
+        ReponseSales.model_validate_json(json_sales().replace("900", montant))
+
+
 @pytest.mark.parametrize("etape", ["PAIEMENT_DEMANDE", "PAIEMENT_EN_COURS", "TERMINE"])
 def test_sales_ne_peut_pas_suggerer_une_etape_de_paiement(etape):
     with pytest.raises(ValidationError):

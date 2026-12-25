@@ -9,7 +9,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, FiniteFloat
 
 
 class Agent(StrEnum):
@@ -124,7 +124,7 @@ class ReponseSales(Modele):
     action: Literal["aucune", "demander_paiement"]
     formation_id: str | None
     mode_paiement: ModePaiement | None
-    montant_annonce: float | None  # en DT
+    montant_annonce: FiniteFloat | None  # en DT
 
 
 class AnalyseClient(Modele):
