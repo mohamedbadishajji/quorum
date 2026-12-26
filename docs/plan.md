@@ -577,16 +577,15 @@ Demandée par le propriétaire le 26 décembre 2026.
 - [x] Rejouer le scénario sans réseau pour les modèles : il va au bout, avec le badge visible. Coupure simulée : à refaire en coupant vraiment le Wi-Fi avant la démo.
 - [x] Commit : `modèles Gemini et Groq branchés`
 
-### Tâche 14 : Livrables et démo
+### Tâche 14 : Livrables et démo (remplacée)
 
-**Fichiers :** `README.md`, `docs/architecture.md`, `docs/demo.md`
+Annulée par le propriétaire le 26 décembre 2026 et remplacée par trois livrables :
 
-- [ ] `README.md` : installation, lancement, clés, limites, résultats de l'étape injection, liens vers la conception et ce plan.
-- [ ] `docs/architecture.md` : schéma propre des agents, de leurs droits et de leurs échanges.
-- [ ] `docs/demo.md` : texte à dire et clics à faire pour les six étapes de la section 11, avec les connexions de chaque rôle si la tâche 12 bis est faite.
-- [ ] Relancer `python -m data.seed`, dérouler la démo deux fois de suite sans erreur.
-- [ ] Enregistrer la vidéo de secours et préparer le pitch.
-- [ ] Commit : `documentation et démo` — **jalon D**
+**Fichiers :** `README.md`, `docs/details.md`, `docs/media/`
+
+- [x] `README.md` : but du projet, vente étape par étape, agents, schéma, sécurité, installation, démo, limites. Le reste est dans `docs/details.md`.
+- [x] `docs/media/quorum-demo.mp4` : vidéo de 77 secondes avec voix off et musique, à partir des vrais écrans en mode `enregistre`.
+- [x] Dépôt GitHub public.
 
 ### Tâche 15 (bonus) : Voix
 

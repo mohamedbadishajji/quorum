@@ -222,7 +222,7 @@ Un message bloqué n'atteint pas Sales. Le client reçoit une réponse neutre et
 - **Refus par défaut :** si Security plante, l'action est refusée.
 - **Script proposé :** il passe par le même filtre, puis par une validation humaine.
 - **Clés API :** dans `.env`, jamais dans le code ni dans le journal.
-- **Page de validation (à relire) :** protégée par un code défini dans `.env`.
+- **Page de validation :** réservée au conseiller et au responsable depuis la tâche 12 bis. La passerelle vérifie le rôle dans la base.
 
 ## 9. Accès aux LLM
 
@@ -233,7 +233,7 @@ Un message bloqué n'atteint pas Sales. Le client reçoit une réponse neutre et
 - On passe au suivant en cas de quota dépassé, de délai dépassé ou de JSON invalide.
 - **Mode `enregistre` (par défaut en développement) :** aucune requête réelle. Les réponses sont rangées par agent et par étape du scénario, dans `demo/reponses/`.
 - **Mode `reel` :** vrais appels. Une option permet d'enregistrer les réponses obtenues.
-- Un badge visible indique quand une réponse vient du mode secours, par honnêteté envers le jury.
+- Un badge visible indique quand une réponse vient du mode secours ou d'un enregistrement.
 
 ### Prompts
 
@@ -330,15 +330,9 @@ D:\autonomous-fintech-team\
 6. Voix, seulement si tout le reste est stable
 7. Répétition du pitch et vidéo de secours
 
-## 15. Limites à annoncer au jury
+## 15. Limites
 
 - Les paiements, les clients et les chiffres sont simulés.
 - Un LLM peut mal comprendre un client ou mal classer une objection.
 - Le filtre d'injection peut laisser passer une attaque nouvelle. C'est pourquoi les droits et les montants sont aussi vérifiés par le code.
 - La validation des paiements sensibles et des scripts reste humaine.
-
-## 16. Points à confirmer hors du code
-
-- Une participation en solo est-elle acceptée, et comment la cohésion d'équipe est-elle notée ?
-- Le règlement autorise-t-il à coder avant le jour J ?
-- Quels sont les quotas réels des comptes Gemini et Groq ?
