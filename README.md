@@ -2,9 +2,9 @@
 
 **Six agents IA mènent une vente, du premier bonjour au paiement. Aucun ne décide seul.**
 
-[![Regarder la démo de Quorum, 77 secondes avec le son](docs/media/apercu.webp)](docs/media/quorum-demo.mp4)
+[![Extraits animés de la démo de Quorum](docs/media/apercu.webp)](docs/media/quorum-demo.mp4?raw=true)
 
-[**Regarder la démo (77 secondes, avec le son)**](docs/media/quorum-demo.mp4)
+[**Télécharger la démo complète**](docs/media/quorum-demo.mp4?raw=true) : 77 secondes avec voix et musique, 34 Mo. GitHub ne lit pas les vidéos d'un dépôt dans la page.
 
 Quorum est un prototype écrit pour le hackathon TechX ENIT x ENICarthage 2026–2027. Tout y est fictif : les clients, les prix et les paiements. Aucun numéro de carte n'est demandé ni gardé.
 
