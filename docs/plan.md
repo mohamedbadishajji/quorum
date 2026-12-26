@@ -524,7 +524,7 @@ def test_page_fermee_sans_le_bon_role(...): ...            # chaque page, chaque
 - **Accueil :** les portes du bas de page suivent le rôle. Un visiteur est invité à se connecter.
 - Se déconnecter vide `st.session_state` : le compte suivant ne voit rien du précédent.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_menu_de_chaque_role(...): ...
@@ -534,9 +534,15 @@ def test_changement_de_mot_de_passe_demande_l_ancien(...): ...
 def test_validation_selon_le_role(...): ...
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Jouer la démo dans un navigateur avec trois onglets et trois rôles, de jour, de nuit et sur téléphone.
-- [ ] Commit : `interfaces par rôle` — **jalon C bis**
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Jouer la démo dans un navigateur avec trois onglets et trois rôles, de jour, de nuit et sur téléphone.
+- [x] Commit : `interfaces par rôle` — **jalon C bis**
+
+**Écarts et ajouts :**
+- « Mon compte » s'ouvre depuis le bouton du compte, en haut à droite, et non depuis le menu : quatre liens et ce bouton ne tiennent pas sur 360 px.
+- Le mot de passe d'un compte de l'équipe se change dans `.env`, pas dans l'application : `preparer_equipe` remettrait l'ancien au prochain lancement.
+- Pages Connexion et Inscription redessinées en 3D, avec des animations liées au défilement, à la demande du propriétaire le 26 décembre 2026. Page Client fermée : mêmes volets.
+- Le prompt de Sales reçoit une section « Situation » calculée par le code : première réponse ou non, et ce que le script dit du paiement en 3 fois.
 
 ### Tâche 13 : Vrais appels Gemini et Groq
 

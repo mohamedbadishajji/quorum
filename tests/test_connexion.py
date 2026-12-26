@@ -16,6 +16,8 @@ from test_pages import (
     CONNEXION,
     DASHBOARD,
     INSCRIPTION,
+    MES_ACHATS,
+    MON_COMPTE,
     VALIDATION,
     base,  # noqa: F401
     boutons,
@@ -32,7 +34,7 @@ from test_pages import (
 SECRET = "cheval-agrafe-7"
 MENUS = {
     None: ["Accueil", "Connexion", "Inscription"],
-    Role.CLIENT: ["Accueil", "Client"],
+    Role.CLIENT: ["Accueil", "Client", "Mes achats"],
     Role.CONSEILLER: ["Accueil", "Validation"],
     Role.RESPONSABLE: ["Accueil", "Dashboard", "Validation"],
 }
@@ -57,7 +59,7 @@ def connecte(at) -> str | None:
 
 
 def page(at) -> str:
-    return composant(at, "enseigne") or ""
+    return composant(at, "enseigne") or composant(at, "portail") or ""
 
 
 # --- Accès aux pages ---
@@ -70,6 +72,8 @@ def page(at) -> str:
         (CLIENT, {Role.CLIENT}),
         (VALIDATION, {Role.CONSEILLER, Role.RESPONSABLE}),
         (DASHBOARD, {Role.RESPONSABLE}),
+        (MES_ACHATS, {Role.CLIENT}),
+        (MON_COMPTE, set(Role)),
     ],
 )
 def test_page_fermee_sans_le_bon_role(lire, adresse, permis, role):  # noqa: F811
@@ -83,11 +87,14 @@ def test_page_fermee_sans_le_bon_role(lire, adresse, permis, role):  # noqa: F81
     at = ouvrir(adresse, compte)
     ouverte = {
         CLIENT: at.chat_input, DASHBOARD: at.metric, VALIDATION: "Alertes de" in tout(at),
+        MES_ACHATS: "Aucun achat" in tout(at), MON_COMPTE: composant(at, "badge"),
     }[adresse]  # fmt: skip
     assert bool(ouverte) == (role in permis)
     if role not in permis:
         assert "réservée" in tout(at)
-        assert "Nour T." not in tout(at) and "900 DT" not in tout(at)
+        assert "900 DT" not in tout(at) and not (at.metric or at.expander or at.chat_message)
+        if Role.CLIENT not in permis:  # sinon, la page propose de jouer « Nour T. »
+            assert "Nour T." not in tout(at)
         assert any("compte" in lien.label or "connecter" in lien.label for lien in at.page_link)
         assert compter(lire, "evenements", emetteur="financial_analyst") == avant
 
@@ -137,8 +144,8 @@ def test_mauvais_mot_de_passe_ou_pseudonyme_inconnu():
 
 
 def test_connexion_un_clic_pour_les_clients_de_la_demo(lire):  # noqa: F811
-    for n, (nom, _) in enumerate(ui.CLIENTS_DEMO.values(), start=1):
-        at = cliquer(ouvrir(CONNEXION), nom)
+    for n, (nom, *_) in enumerate(ui.CLIENTS_DEMO.values(), start=1):
+        at = cliquer(ouvrir(CONNEXION), f"Jouer {nom}")
         assert "formation" in page(at)
         compte = lire.execute("SELECT * FROM comptes WHERE id = ?", (connecte(at),)).fetchone()
         assert (compte["identifiant"], compte["role"]) == (nom, "client")
@@ -154,7 +161,7 @@ def test_jamais_d_acces_rapide_pour_l_equipe():
 
 def test_page_client_propose_les_clients_de_la_demo():
     """« Parler à Ora », sur l'accueil : un seul clic de plus suffit."""
-    at = cliquer(ouvrir(CLIENT, None), "Nour T.")
+    at = cliquer(ouvrir(CLIENT, None), "Jouer Nour T.")
     assert at.chat_input and "Nour T. trouve le prix" in tout(at)
 
 
@@ -168,17 +175,17 @@ def test_compte_ferme_sans_mot_de_passe(mots_de_passe):
 
 def test_deconnexion_vide_la_session(lire):  # noqa: F811
     """Le compte suivant ne voit rien du précédent."""
-    at = cliquer(cliquer(ouvrir(CONNEXION), "Nour T."), "Envoyer")
+    at = cliquer(cliquer(ouvrir(CONNEXION), "Jouer Nour T."), "Envoyer")
     assert fil(at)
     cliquer(at, "Se déconnecter")
     assert connecte(at) is None and "chat" not in at.session_state
-    cliquer(at, "Adam R.")
+    cliquer(at, "Jouer Adam R.")
     assert fil(at) == []
 
 
 def test_conversation_d_un_autre_jamais_montree(lire):  # noqa: F811
     """Ni à la première visite, ni si la session gardait une ancienne conversation."""
-    premier = cliquer(cliquer(ouvrir(CONNEXION), "Nour T."), "Envoyer")
+    premier = cliquer(cliquer(ouvrir(CONNEXION), "Jouer Nour T."), "Envoyer")
     autre = ouvrir(CLIENT, Orchestrateur(lire).essayer("Lina M."))
     assert fil(autre) == []
     autre.session_state["chat"].session_id = premier.session_state["chat"].session_id
@@ -186,7 +193,7 @@ def test_conversation_d_un_autre_jamais_montree(lire):  # noqa: F811
 
 
 def test_changer_de_compte_sans_se_deconnecter(lire, mots_de_passe):  # noqa: F811
-    at = cliquer(cliquer(ouvrir(CONNEXION), "Nour T."), "Envoyer")
+    at = cliquer(cliquer(ouvrir(CONNEXION), "Jouer Nour T."), "Envoyer")
     at.switch_page(CONNEXION).run()
     assert "Vous utilisez le compte « Nour T. »" in tout(at)
     remplir(at, "conseiller", mots_de_passe[Role.CONSEILLER], "Se connecter")
@@ -194,7 +201,7 @@ def test_changer_de_compte_sans_se_deconnecter(lire, mots_de_passe):  # noqa: F8
 
 
 def test_trois_onglets_trois_roles(mots_de_passe):
-    client = cliquer(ouvrir(CONNEXION), "Nour T.")
+    client = cliquer(ouvrir(CONNEXION), "Jouer Nour T.")
     conseiller = remplir(
         ouvrir(CONNEXION), "conseiller", mots_de_passe[Role.CONSEILLER], "Se connecter"
     )
@@ -295,7 +302,7 @@ def test_base_ancienne_expliquee(base):  # noqa: F811
 
 
 def test_compte_disparu_avec_la_base(lire):  # noqa: F811
-    at = cliquer(ouvrir(CONNEXION), "Nour T.")
+    at = cliquer(ouvrir(CONNEXION), "Jouer Nour T.")
     recreer(lire)
     at.run()
     assert not at.exception and not at.chat_input

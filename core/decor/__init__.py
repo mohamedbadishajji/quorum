@@ -1,4 +1,4 @@
-"""Décor de l'application : barre du haut, titres en 3D, voix et récit de l'accueil.
+"""Décor de l'application : barre du haut, titres en 3D, voix, récit de l'accueil et comptes.
 
 Tout est écrit ici, sans bibliothèque ni téléchargement : le décor marche hors ligne.
 Sans WebGL ou sans JavaScript, les pages restent lisibles et utilisables.
@@ -31,7 +31,25 @@ _accueil = st.components.v2.component(
     "accueil",
     html=_texte("accueil.html"),
     css=_texte("lettres.css", "voix.css", "accueil.css"),
-    js=_texte("monde.js", "lettres.js", "voix.js", "accueil.js"),
+    js=_texte("monde.js", "lettres.js", "voix.js", "cercle.js", "accueil.js"),
+)
+_portail = st.components.v2.component(
+    "portail",
+    html=_texte("portail.html"),
+    css=_texte("lettres.css", "portail.css"),
+    js=_texte("monde.js", "lettres.js", "cercle.js", "portail.js"),
+)
+_pile = st.components.v2.component(
+    "pile",
+    html=_texte("pile.html"),
+    css=_texte("lettres.css", "pile.css"),
+    js=_texte("monde.js", "lettres.js", "pile.js"),
+)
+_pieces = st.components.v2.component(
+    "pieces", html="<ol></ol>", css=_texte("pieces.css"), js=_texte("pieces.js")
+)
+_badge = st.components.v2.component(
+    "badge", html=_texte("badge.html"), css=_texte("badge.css"), js=_texte("badge.js")
 )
 _voix = st.components.v2.component(
     "voix",
@@ -59,6 +77,44 @@ def enseigne(titre: str, resume: str, agents: list[str]) -> None:
 def ecouter(agent: Agent, texte: str, cle: str) -> None:
     """Bouton qui fait lire `texte` par l'agent. Rien ne se lit sans un clic."""
     _voix(key=f"voix_{cle}", data=paroles(agent, texte), width="content")
+
+
+def portail(
+    scene: str, titre: str, resume: str, visites: list[Agent], refus: int = 0, regles: dict | None = None
+) -> None:
+    """Page de compte : le titre, devant une scène 3D qui réagit au formulaire et au défilement.
+
+    `scene` vaut « porte » (Aegis garde l'entrée) ou « quorum » (chaque caractère tapé fait
+    entrer un agent). `visites` : les agents que la caméra va voir pendant le défilement.
+    La scène ne reçoit jamais ce que la personne écrit.
+    """
+    with st.container(key="portail"):
+        _portail(
+            key="scene",
+            data={
+                "scene": scene, "titre": titre, "resume": resume, "visites": visites,
+                "refus": refus, "regles": regles,
+            },
+        )  # fmt: skip
+
+
+def pile(titre: str, intro: str, cartes: list[dict], retour: str, ton: str = "") -> None:
+    """Cartes qui s'empilent en 3D au défilement. `retour` : bouton vers le formulaire.
+
+    La deuxième ligne de chaque carte est verte, ou orange si `ton` vaut « limite ».
+    """
+    with st.container(key="pile"):
+        _pile(key="cartes", data={"titre": titre, "intro": intro, "cartes": cartes, "retour": retour, "ton": ton})
+
+
+def pieces(parts: list[dict], cle: str) -> None:
+    """Les échéances d'un achat, en pièces de monnaie."""
+    _pieces(key=f"pieces_{cle}", data={"parts": parts})
+
+
+def badge(nom: str, role: str, depuis: str, agent: Agent) -> None:
+    """Badge d'accès de la personne connectée, suspendu et incliné vers la souris."""
+    _badge(key="badge", data={"nom": nom, "role": role, "depuis": depuis, "agent": agent})
 
 
 def accueil(recit: dict) -> str | None:

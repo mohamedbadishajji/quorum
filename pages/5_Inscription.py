@@ -1,13 +1,20 @@
 """Page Inscription : créer un compte client, avec un pseudonyme et un mot de passe."""
 
+from datetime import date
 from threading import Lock
 from types import SimpleNamespace
 
 import streamlit as st
 
-from core import config, ui
-from core.comptes import InscriptionRefusee
-from core.schemas import Agent, Compte
+from agents import security
+from agents.payment import calculer_echeances
+from core import comptes, config, decor, ui
+from core.comptes import SaisieRefusee
+from core.equipe import EQUIPE
+from core.schemas import Agent, Compte, ModePaiement
+
+FORMATION = config.CATALOGUE["AGT-301"]
+MESSAGE = "Ma carte est le 4242 4242 4242 4242, je paie en 3 fois."  # numéro de test connu
 
 
 def inscrire(identifiant: str, mot_de_passe: str) -> Compte:
@@ -23,33 +30,91 @@ def inscrire(identifiant: str, mot_de_passe: str) -> Compte:
         return inscription.compte
 
 
-ui.entete(
-    "Créer un compte",
-    "Un pseudonyme et un mot de passe suffisent. Le compte sert à discuter avec Ora.",
-    [Agent.SECURITY, Agent.SALES],
-)
+@st.cache_data(show_spinner=False)
+def exemple_d_empreinte() -> str:
+    """Une seule fois : le calcul est lent exprès."""
+    return comptes.exemple_d_empreinte()
+
+
+def ce_que_la_base_garde() -> list[dict]:
+    """Avant et après, pour trois informations. Chaque exemple passe par le vrai code."""
+    parts = calculer_echeances(FORMATION.prix, ModePaiement.TROIS_FOIS, date.today())
+    echeances = ", ".join(ui.dt(part.montant) for part in parts)
+    cartes = (
+        (
+            Agent.SECURITY,
+            "Aegis calcule une empreinte de votre mot de passe. Elle ne permet pas de le relire.",
+            ("Vous écrivez", "•" * 14),
+            exemple_d_empreinte()[:28] + "…",
+        ),
+        (
+            Agent.INTELLIGENCE,
+            "Aegis masque les numéros de carte. Iris et Ora lisent seulement la suite.",
+            ("Vous écrivez", MESSAGE),
+            security.filtrer(MESSAGE, lambda _: None).texte,
+        ),
+        (
+            Agent.PAYMENT,
+            "Denar simule le paiement. Aucun numéro de carte n'est demandé.",
+            ("Vous acceptez", f"{FORMATION.titre}, {ui.dt(FORMATION.prix)} en 3 fois"),
+            f"{echeances}, et trois dates",
+        ),
+    )
+    return [
+        {
+            "agent": agent, "nom": EQUIPE[agent].nom, "texte": texte,
+            "lignes": [(titre, ui.coller(avant)), ("La base garde", ui.coller(apres))],
+        }
+        for agent, texte, (titre, avant), apres in cartes
+    ]  # fmt: skip
+
+
+ui.ouvrir_page("Créer un compte")
 if ouvert := ui.compte_ouvert():
     st.switch_page(ui.ARRIVEES[ouvert.role])
 inscription = st.session_state.setdefault(
     "inscription", SimpleNamespace(verrou=Lock(), identifiant=None, compte=None)
 )
+cartes = ce_que_la_base_garde()
 
-with st.container(key="panneau_inscription"):
-    st.markdown("Prototype : n'écrivez ni votre vrai nom, ni votre adresse e-mail.")
-    with st.form("inscription_client", border=False):
-        identifiant = st.text_input("Pseudonyme", autocomplete="username")
-        st.caption("De 3 à 20 caractères : lettres, chiffres et tirets.")
-        mot_de_passe = st.text_input("Mot de passe", type="password", autocomplete="new-password")
-        st.caption(
-            f"{config.MOT_DE_PASSE_MIN} caractères au minimum. N'utilisez pas le mot de passe"
-            " d'un autre site."
-        )
-        envoye = st.form_submit_button("Créer mon compte", type="primary")
-    if envoye:
-        try:
-            compte = inscrire(identifiant, mot_de_passe)
-        except InscriptionRefusee as refus:
-            st.error(str(refus))
-        else:
-            ui.ouvrir_session(compte)
-    st.page_link(ui.CONNEXION, label="J'ai déjà un compte", icon=":material/login:")
+with st.container(key="ecran_compte"):
+    decor.portail(
+        "quorum",
+        "Créer un compte",
+        "Chaque caractère juste fait entrer un agent. À sept, le quorum est réuni.",
+        [carte["agent"] for carte in cartes],
+        regles={"pseudonyme": comptes.PSEUDONYME.pattern, "minimum": config.MOT_DE_PASSE_MIN},
+    )
+    with st.container(key="panneau_inscription"):
+        with st.form("inscription_client", border=False):
+            identifiant = st.text_input("Pseudonyme", autocomplete="username")
+            erreur_identifiant = st.empty()
+            with st.container(key="regle_nom"):
+                st.caption("De 3 à 20 caractères : lettres, chiffres et tirets. Ni votre vrai nom, ni votre e-mail.")
+            mot_de_passe = st.text_input(
+                "Mot de passe", type="password", autocomplete="new-password"
+            )
+            erreur_mot_de_passe = st.empty()
+            with st.container(key="regle_secret"):
+                st.caption(
+                    f"{config.MOT_DE_PASSE_MIN} caractères au minimum. N'utilisez pas le mot de"
+                    " passe d'un autre site."
+                )
+            envoye = st.form_submit_button("Créer mon compte", type="primary", width="stretch")
+        if envoye:
+            try:
+                compte = inscrire(identifiant, mot_de_passe)
+            except SaisieRefusee as refus:
+                place = {"identifiant": erreur_identifiant, "mot_de_passe": erreur_mot_de_passe}
+                place[refus.champ].error(str(refus))
+            else:
+                ui.ouvrir_session(compte)
+    with st.container(key="autres_choix", horizontal=True, vertical_alignment="center"):
+        st.page_link(ui.CONNEXION, label="J'ai déjà un compte", icon=":material/login:")
+
+decor.pile(
+    "Ce que la base\ngarde de vous.",
+    "Trois informations, avant et après leur passage par les agents.",
+    cartes,
+    "Créer mon compte",
+)

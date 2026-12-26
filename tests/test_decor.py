@@ -19,6 +19,8 @@ from test_pages import (
     CONNEXION,
     DASHBOARD,
     INSCRIPTION,
+    MES_ACHATS,
+    MON_COMPTE,
     PAGES,
     VALIDATION,
     base,  # noqa: F401  (fixture automatique : aucune page ne touche la base de la démo)
@@ -131,13 +133,15 @@ def test_dossier_public_sans_autre_fichier():
     [
         (CLIENT, "Trouvez votre formation en IA"), (VALIDATION, "Validation humaine"),
         (DASHBOARD, "Dashboard"), (CONNEXION, "Connexion"), (INSCRIPTION, "Créer un compte"),
+        (MES_ACHATS, "Mes achats"), (MON_COMPTE, "Mon compte"),
     ],
 )
 def test_titre_et_resume_de_chaque_page(page, titre):
-    enseigne = json.loads(composant(ouvrir(page), "enseigne"))
+    at = ouvrir(page)
+    enseigne = json.loads(composant(at, "enseigne") or composant(at, "portail"))
     assert enseigne["titre"] == titre
     assert enseigne["resume"].endswith(".")
-    assert enseigne["agents"]
+    assert enseigne.get("agents") or enseigne["scene"] in ("porte", "quorum")
 
 
 # --- Le récit de l'accueil ---

@@ -133,8 +133,9 @@ function quitterLaPage(e) {
   const contenu = document.querySelector('[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"]');
   for (const bloc of contenu?.children ?? []) {
     if (bloc.querySelector(".st-key-barre") || bloc.matches(".st-key-barre")) continue;
+    const scene = bloc.querySelector(".st-key-portail"); // un `transform` la décrocherait de la fenêtre
     bloc.animate(
-      [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "perspective(1200px) translateZ(-90px)" }],
+      [{ opacity: 1, transform: "none" }, { opacity: 0, transform: scene ? "none" : "perspective(1200px) translateZ(-90px)" }],
       { duration: SORTIE_MS, easing: "cubic-bezier(0.215, 0.61, 0.355, 1)" },
     );
   }

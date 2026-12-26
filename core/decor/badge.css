@@ -1,0 +1,68 @@
+:host, .stBidiComponentIsolated { display: block; }
+.crochet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  perspective: 1100px;
+  transform-origin: 50% 0;
+  animation: balancer 2600ms cubic-bezier(0.37, 0, 0.63, 1) both;
+}
+.sangle { width: 26px; height: 74px; margin-bottom: -14px; border-radius: 0 0 5px 5px; background: linear-gradient(90deg, #0a5a4f, #0f8b7b 45%, #0a5a4f); }
+.badge {
+  position: relative;
+  box-sizing: border-box;
+  width: min(100%, 300px);
+  padding: 1.5rem 1.5rem 1.7rem;
+  overflow: hidden;
+  border-radius: 22px;
+  font-family: var(--st-font, sans-serif);
+  color: #eaf6f2;
+  background: linear-gradient(150deg, #0c5b50, #0a3d36 58%, #0b2f2a);
+  box-shadow: 0 0 0 1px rgba(140, 220, 205, 0.24), 0 34px 54px -30px rgba(4, 40, 33, 0.85);
+  transform-origin: 50% 0;
+  transform: rotateX(calc(var(--y, 0) * -9deg)) rotateY(calc(var(--x, 0) * 16deg));
+  transition: transform 320ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.badge[data-role="conseiller"], .badge[data-role="responsable"] { background: linear-gradient(150deg, #8a4a12, #54300f 58%, #37210d); }
+.badge::before { /* la fente où passe la sangle */
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 54px;
+  height: 9px;
+  margin-left: -27px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.38);
+}
+/* L'hologramme : une bande de lumière qui glisse quand le badge s'incline. */
+.reflet {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(115deg, transparent 38%, rgba(190, 255, 238, 0.3) 47%, rgba(255, 214, 160, 0.24) 52%, transparent 62%);
+  transform: translateX(calc(var(--x, -0.4) * 60%));
+  transition: transform 320ms cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
+}
+p { position: relative; margin: 0; }
+.marque { margin-top: 0.9rem; font-family: var(--titre); font-size: 1.1rem; font-weight: 680; }
+canvas { display: block; width: 168px; height: 168px; margin: 1.1rem auto 1.2rem; }
+.nom { font-family: var(--titre); font-size: 1.75rem; font-weight: 680; line-height: 1.12; overflow-wrap: anywhere; }
+.role { margin-top: 0.2rem; font-size: 1.1rem; }
+.role::first-letter { text-transform: uppercase; }
+.depuis { margin-top: 0.9rem; font-size: 0.95rem; color: #bfe0d8; }
+[data-role="conseiller"] .depuis, [data-role="responsable"] .depuis { color: #f0d6bb; }
+
+@keyframes balancer {
+  0% { opacity: 0; transform: translateY(-120px) rotate(13deg); }
+  18% { opacity: 1; }
+  34% { transform: rotate(-8deg); }
+  56% { transform: rotate(4.5deg); }
+  76% { transform: rotate(-1.8deg); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crochet { animation: none; }
+  .badge, .reflet { transition: none; }
+}

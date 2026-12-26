@@ -24,8 +24,10 @@ from core.schemas import Compte, Role
 # Réglages conseillés par l'OWASP. Le calcul est lent exprès, pour ralentir une attaque.
 COUT = {"n": 2**14, "r": 8, "p": 5}
 
-# Lettres latines, chiffres et tirets : rien qui puisse servir de mise en forme à l'écran
-_PSEUDONYME = re.compile(r"[0-9A-Za-zÀ-ÖØ-öø-ÿ-]{3,20}")
+# Lettres latines, chiffres et tirets : rien qui puisse servir de mise en forme à l'écran.
+# Au moins une lettre : un numéro de téléphone n'est pas un pseudonyme.
+# Le navigateur utilise le même motif sur la page Inscription (`core/decor/portail.js`).
+PSEUDONYME = re.compile(r"(?=.*[A-Za-zÀ-ÖØ-öø-ÿ])[0-9A-Za-zÀ-ÖØ-öø-ÿ-]{3,20}")
 # Un client qui s'appellerait « Aegis » pourrait tromper le conseiller qui lit sa demande.
 _RESERVES = {nom.casefold() for nom in (*Role, *(m.nom for m in EQUIPE.values()), "Quorum")}
 _TROP_CONNUS = {
@@ -40,23 +42,34 @@ ECHEC = (
 )
 
 
-class InscriptionRefusee(Exception):
-    """Le message explique au visiteur ce qu'il doit changer."""
+ANCIEN_FAUX = (
+    "Ce n'est pas votre mot de passe actuel."
+    f" Après {config.MAX_ECHECS} échecs, un compte est bloqué"
+    f" {config.DUREE_BLOCAGE.seconds // 60} minutes."
+)
+
+
+class SaisieRefusee(Exception):
+    """Le message explique à la personne ce qu'elle doit changer, et `champ` dit où."""
+
+    def __init__(self, message: str, champ: str = "identifiant"):
+        super().__init__(message)
+        self.champ = champ  # "identifiant", "mot_de_passe" ou "ancien"
 
 
 def inscrire(acces: Acces, identifiant: str, mot_de_passe: str) -> Compte:
     """Crée un compte client. Le rôle ne se choisit pas."""
     identifiant = _nettoyer(identifiant)
     if "@" in identifiant:
-        raise InscriptionRefusee("N'écrivez pas votre adresse e-mail : inventez un pseudonyme.")
-    if not _PSEUDONYME.fullmatch(identifiant):
-        raise InscriptionRefusee(
+        raise SaisieRefusee("N'écrivez pas votre adresse e-mail : inventez un pseudonyme.")
+    if identifiant and set(identifiant) <= set("0123456789-"):
+        raise SaisieRefusee("Ajoutez au moins une lettre : un numéro n'est pas accepté.")
+    if not PSEUDONYME.fullmatch(identifiant):
+        raise SaisieRefusee(
             "Choisissez un pseudonyme de 3 à 20 caractères : lettres, chiffres et tirets."
         )
-    if not any(c.isalpha() for c in identifiant):
-        raise InscriptionRefusee("Ajoutez au moins une lettre : un numéro n'est pas accepté.")
     if refus := _refus(mot_de_passe, identifiant):
-        raise InscriptionRefusee(refus)
+        raise SaisieRefusee(refus, "mot_de_passe")
     try:
         if identifiant.casefold() in _RESERVES:
             raise OperationInvalide("pseudonyme réservé")
@@ -64,7 +77,7 @@ def inscrire(acces: Acces, identifiant: str, mot_de_passe: str) -> Compte:
             "creer_compte", identifiant=identifiant, empreinte=_hacher(mot_de_passe)
         )
     except OperationInvalide as erreur:
-        raise InscriptionRefusee("Ce pseudonyme est déjà pris.") from erreur
+        raise SaisieRefusee("Ce pseudonyme est déjà pris.") from erreur
 
 
 def connecter(acces: Acces, identifiant: str, mot_de_passe: str) -> Compte | None:
@@ -78,6 +91,26 @@ def connecter(acces: Acces, identifiant: str, mot_de_passe: str) -> Compte | Non
     juste = _verifier(mot_de_passe, enregistre)
     accepte = acces.executer("noter_connexion", compte_id=trouve.get("id"), juste=juste)
     return Compte(**trouve) if accepte else None
+
+
+def changer(acces: Acces, compte: Compte, ancien: str, nouveau: str) -> None:
+    """Change le mot de passe d'un client, qui doit écrire l'ancien.
+
+    Un ancien mot de passe faux compte comme un échec de connexion : une session laissée
+    ouverte ne permet pas de le deviner.
+    """
+    if refus := _refus(nouveau, compte.identifiant):
+        raise SaisieRefusee(refus, "mot_de_passe")
+    if nouveau == ancien:
+        raise SaisieRefusee("Choisissez un mot de passe différent de l'actuel.", "mot_de_passe")
+    if connecter(acces, compte.identifiant, ancien) != compte:
+        raise SaisieRefusee(ANCIEN_FAUX, "ancien")
+    acces.executer("changer_mot_de_passe", compte_id=compte.id, empreinte=_hacher(nouveau))
+
+
+def exemple_d_empreinte() -> str:
+    """Vraie empreinte d'un mot de passe au hasard, aussitôt oublié. Pour la page Inscription."""
+    return _hacher(secrets.token_hex(8)).partition("$")[2]
 
 
 def preparer_equipe(conn: sqlite3.Connection) -> None:

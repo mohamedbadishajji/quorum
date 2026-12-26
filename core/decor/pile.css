@@ -1,0 +1,103 @@
+:host, .stBidiComponentIsolated { display: block; }
+.pile {
+  --papier: light-dark(rgba(252, 254, 253, 0.94), rgba(17, 38, 33, 0.94));
+  --ambre: light-dark(#a34f0e, #f0a955);
+  font-family: var(--st-font, sans-serif);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--encre);
+}
+h2, h3, p, ol, dl, dd { margin: 0; padding: 0; }
+ol { list-style: none; }
+.intro { display: flex; flex-direction: column; justify-content: center; min-height: 82vh; min-height: 82dvh; }
+h2 { font-size: clamp(2rem, 4.4vw, 4rem); line-height: 1.06; }
+.intro p { max-width: 38ch; margin-top: 1.1rem; font-size: 1.15rem; color: var(--encre-2); }
+
+/* Un écran par carte : `portail.js` compte dessus pour placer la caméra. */
+li { position: sticky; top: 0; display: flex; align-items: center; box-sizing: border-box; height: 100vh; height: 100dvh; padding-top: 60px; }
+.carte {
+  box-sizing: border-box;
+  width: min(34rem, 45vw);
+  padding: 2.1rem 2.3rem 2.3rem;
+  border-radius: 24px;
+  background: var(--papier);
+  box-shadow: 0 0 0 1px var(--bord), 0 34px 60px -38px var(--ombre);
+  transform-origin: 50% 0;
+}
+h3 { font-family: var(--titre); font-size: 2.1rem; font-weight: 680; line-height: 1.1; color: var(--vert); }
+:is(.security, .humain) h3 { color: var(--ambre); }
+h3 + p { margin-top: 0.7rem; max-width: 40ch; font-size: 1.15rem; }
+dl { display: grid; gap: 0.75rem; margin-top: 1.6rem; }
+dl div { padding: 0.9rem 1.1rem; border-radius: 14px; background: light-dark(#e9f1ee, #1a3a33); }
+dt { font-size: 0.95rem; color: var(--encre-2); }
+dd { margin-top: 0.15rem; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.apres { background: light-dark(#0b7064, #1c6f62); color: #ffffff; }
+.apres dt { color: #d8f1eb; }
+.limite .apres { background: light-dark(#94470f, #7a4419); }
+.limite .apres dt { color: #fbe6d3; }
+
+.retour {
+  margin-top: 1.5rem;
+  min-height: 44px;
+  padding: 0.6rem 1.4rem;
+  border: 0;
+  border-radius: 99px;
+  font: 600 1rem var(--st-font, sans-serif);
+  cursor: pointer;
+  background: light-dark(#10251f, #e4f0ec);
+  color: light-dark(#f1f5f3, #0a1a17);
+  transition: transform 140ms var(--sortie);
+}
+.retour:active { transform: scale(0.97); }
+.retour:focus-visible { outline: 2px solid var(--vert); outline-offset: 3px; }
+
+@supports ((animation-timeline: view()) and (animation-range: 0% 100%)) {
+  .intro { view-timeline-name: --intro; }
+  h2.pret .lettre {
+    animation: deplier linear both;
+    animation-timeline: --intro;
+    animation-range: cover calc(14% + var(--i) * 0.5%) cover calc(30% + var(--i) * 0.5%);
+  }
+  .intro p { animation: monter linear both; animation-timeline: --intro; animation-range: cover 24% cover 44%; }
+
+  /* La liste entière est la règle graduée : chaque carte y occupe une part de 1/n. */
+  ol { view-timeline-name: --pile; }
+  .carte {
+    animation: redresser linear both, reculer linear forwards;
+    animation-timeline: --pile;
+    animation-range:
+      exit-crossing calc((var(--k) - 0.7) / var(--n) * 100%) exit-crossing calc((var(--k) - 0.12) / var(--n) * 100%),
+      exit-crossing calc((var(--k) + 0.3) / var(--n) * 100%) exit-crossing calc((var(--k) + 1) / var(--n) * 100%);
+  }
+  /* Ce que le code change se dévoile de gauche à droite. */
+  .apres {
+    animation: devoiler linear both;
+    animation-timeline: --pile;
+    animation-range: exit-crossing calc((var(--k) - 0.34) / var(--n) * 100%) exit-crossing calc((var(--k) - 0.02) / var(--n) * 100%);
+  }
+}
+@keyframes deplier {
+  0% { opacity: 0; font-variation-settings: "wdth" 50, "wght" 100; }
+  60% { opacity: 1; font-variation-settings: "wdth" 90, "wght" 900; }
+}
+@keyframes monter { from { opacity: 0; transform: translateY(40px); } }
+@keyframes redresser { from { transform: perspective(1200px) translateY(60px) rotateX(-38deg) scale(0.92); } }
+@keyframes reculer { to { opacity: 0; transform: perspective(1200px) translateY(-46px) translateZ(-220px) rotateX(14deg); } }
+@keyframes devoiler { from { clip-path: inset(0 100% 0 0 round 14px); } to { clip-path: inset(0 0 0 0 round 14px); } }
+
+@media (max-width: 900px) {
+  .pile { font-size: 1rem; }
+  .intro { justify-content: flex-end; }
+  li { align-items: flex-end; padding-bottom: 20px; }
+  .carte { width: 100%; padding: 1.3rem 1.3rem 1.4rem; border-radius: 20px; }
+  h3 { font-size: 1.6rem; }
+  h3 + p { font-size: 1.05rem; }
+  dl { margin-top: 1rem; gap: 0.5rem; }
+  dl div { padding: 0.65rem 0.9rem; }
+  .retour { margin-top: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro p, .carte, .apres, h2.pret .lettre { animation: none; }
+  .retour { transition: none; }
+}

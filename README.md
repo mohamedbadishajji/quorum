@@ -8,7 +8,7 @@ Tout est fictif : les clients, les prix et les paiements. Aucun numéro de carte
 
 | Nom | Rôle | Pourquoi ce nom | Moteur |
 |---|---|---|---|
-| Ora | Sales | Du latin « orare » : parler, convaincre | Groq `qwen3.8-27b`, secours Gemini `gemini-3.8-flash` |
+| Ora | Sales | Du latin « orare » : parler, convaincre | Groq `qwen3.8-27b`, secours Gemini `gemini-3.5-flash-lite` |
 | Iris | Customer Intelligence | L'iris, la partie de l'œil qui laisse entrer la lumière | Groq `gpt-oss-120b`, secours `gpt-oss-20b` |
 | Aegis | Security & Fraud | L'égide, le bouclier de Zeus | Règles Python et Prompt Guard 2 |
 | Denar | Payment | Le « denarius », pièce romaine à l'origine du mot « dinar » | Python |
@@ -43,7 +43,7 @@ Relancer l'application après chaque changement de `.env`.
 
 | Rôle | Comment l'ouvrir | Ce qu'il peut faire |
 |---|---|---|
-| Client | Page Inscription, ou un des trois clients fictifs en un clic | Discuter avec Ora et demander un paiement |
+| Client | Page Inscription, ou un des trois clients fictifs en un clic | Discuter avec Ora, demander un paiement, suivre ses échéances sur « Mes achats » |
 | Conseiller | Pseudonyme `conseiller`, mot de passe de `.env` | Valider les paiements, voir les alertes |
 | Responsable | Pseudonyme `responsable`, mot de passe de `.env` | Voir le dashboard, demander une recommandation, valider un script, voir les alertes |
 
@@ -51,22 +51,34 @@ Les pouvoirs sont séparés : le conseiller ne change pas le script, le responsa
 
 - La base garde une empreinte du mot de passe (scrypt, avec un sel par compte), jamais le mot de passe. Le journal, qui ne s'efface pas, garde l'identifiant technique du compte et jamais le pseudonyme.
 - Après 5 mots de passe faux, le compte est bloqué 15 minutes et une alerte est créée.
+- Un client change son mot de passe sur « Mon compte », avec l'ancien. Un ancien mot de passe faux compte comme un échec de connexion. Ceux de l'équipe se changent dans `.env`.
+- Sur « Mes achats », chaque lecture est limitée au client du compte ouvert.
 - La session vit dans un seul onglet : trois onglets peuvent montrer trois rôles. Recharger la page déconnecte, sans perdre la conversation d'un compte inscrit.
 
 Limites connues :
 
 - Un nouveau compte repart avec 3 tentatives de paiement, et l'inscription est libre.
 - N'importe qui peut bloquer un compte 15 minutes en se trompant 5 fois.
+- Changer son mot de passe ne ferme pas les autres onglets déjà ouverts. Un mot de passe oublié ne se retrouve pas, car l'application ne demande pas d'e-mail.
 - Rien ne ralentit une personne qui essaie le même mot de passe sur beaucoup de comptes.
 - L'application est faite pour un seul ordinateur. Une mise en ligne demanderait au moins HTTPS et une limite d'essais par adresse.
 
 En mode `reel`, un modèle en panne est remplacé par le modèle de secours, puis par une réponse préparée. L'écran l'indique avec un badge. Un modèle principal en panne est mis de côté pendant 2 minutes, pour ne pas faire attendre chaque client.
 
+## Pages de compte
+
+La scène 3D réagit au formulaire. Elle ne reçoit rien de ce qui est écrit : dans le navigateur, elle lit la longueur du mot de passe, jamais son contenu.
+
+- **Connexion :** Aegis garde l'entrée, se retourne pendant la saisie du mot de passe et refuse une erreur. Plus bas, trois volets forment le mot QUORUM, puis se retournent pour montrer les trois clients fictifs.
+- **Inscription :** chaque caractère juste fait entrer un agent. À sept, le quorum est réuni et le formulaire peut être accepté. Plus bas, trois cartes montrent ce que la base garde, avec des exemples calculés par le vrai code.
+
+Tout marche au clavier, sans animation si l'ordinateur le demande, et sans 3D si le navigateur ne la permet pas.
+
 ## Tests
 
 ```powershell
 .venv\Scripts\pytest               # sans réseau
-.venv\Scripts\pytest -m reel       # 5 vrais appels à Gemini et à Groq
+.venv\Scripts\pytest -m reel       # 6 vrais appels à Gemini et à Groq
 ```
 
 `.venv\Scripts\python -m demo.enregistrer` rejoue la démonstration avec les vrais modèles et remplace les réponses préparées. Relire ensuite les textes avec `git diff demo/`.
@@ -82,9 +94,9 @@ Groq, lus dans les réponses de l'API le 25 décembre 2026, pour chaque modèle 
 
 La documentation de Groq indique aussi 10 requêtes par minute. Une réponse d'Ora utilise environ 2 500 tokens, donc trois messages par minute au maximum. Au-delà, c'est Gemini qui répond, avec le badge « mode secours ».
 
-Gemini, lu dans une réponse de l'API le 26 décembre 2026 : `gemini-3.8-flash` accepte **20 requêtes par jour**, remises à zéro vers 9 h, heure de Tunis. Les autres limites se lisent dans [AI Studio](https://aistudio.google.com/rate-limit).
+Gemini, lu dans une réponse de l'API le 26 décembre 2026 : `gemini-3.8-flash`, le modèle principal de Helix, accepte **20 requêtes par jour**, remises à zéro vers 9 h, heure de Tunis. Les autres limites se lisent dans [AI Studio](https://aistudio.google.com/rate-limit).
 
-Pendant nos essais des 25 et 26 décembre 2026, ce modèle a presque toujours répondu « surchargé » (erreur 503) : c'est Groq qui a répondu. Les 20 requêtes ont été consommées sans une seule réponse de Sales. La qualité de `gemini-3.8-flash` avec nos prompts n'est donc pas encore mesurée.
+Pendant nos essais des 25 et 26 décembre 2026, ce modèle a presque toujours répondu « surchargé » (erreur 503). Le secours de Sales est donc `gemini-3.5-flash-lite` depuis le 26 décembre. Mesure de ce jour-là, sur des situations écrites par nous : 11 réponses justes sur 12, le plus souvent en 1 à 6 secondes. La douzième donnait un bon texte, avec une mauvaise étape de vente. Dans le même essai, 3 autres appels ont reçu une erreur 503 : ce modèle peut aussi être surchargé. C'est une vérification, pas une garantie.
 
 En offre gratuite, Google peut utiliser les textes envoyés. Il ne faut donc écrire que des informations fictives.
 

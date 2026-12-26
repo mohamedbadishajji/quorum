@@ -49,7 +49,7 @@ DROITS: dict[Agent, frozenset[str]] = {
     Agent.SECURITY: frozenset({
         "compter_tentatives", "creer_autorisation", "creer_validation",
         "bloquer_demande", "bloquer_recommandation", "creer_alerte",
-        "chercher_compte", "noter_connexion",
+        "chercher_compte", "noter_connexion", "changer_mot_de_passe",
     }),
     Agent.HUMAIN: frozenset({"trancher_validation", "demander_recommandation"}),
     Agent.ORCHESTRATEUR: frozenset({
@@ -380,6 +380,16 @@ class Passerelle:
             (echecs, bloque_jusqu_a, compte_id),
         )
         return juste
+
+    def _changer_mot_de_passe(self, compte_id: str, empreinte: str) -> None:
+        """Ni l'équipe, dont les mots de passe viennent de `.env`, ni un client de la démo."""
+        change = self._conn.execute(
+            "UPDATE comptes SET mot_de_passe = ?"
+            " WHERE id = ? AND role = 'client' AND mot_de_passe IS NOT NULL",
+            (empreinte, compte_id),
+        )
+        if not change.rowcount:
+            raise OperationInvalide("ce compte n'a pas de mot de passe à changer ici")
 
     # --- Payment ---
 

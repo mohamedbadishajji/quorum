@@ -1,4 +1,4 @@
-// Le monde 3D de l'accueil et des titres de page : les agents sont des billes gravées, et le
+// Le monde 3D de l'accueil, des titres de page et des comptes : les agents sont des billes gravées, et le
 // message du client est un grain de lumière. Lancer de rayons en WebGL, sans bibliothèque.
 //
 // Le jour, un soleil éclaire la scène. La nuit, la lumière vient du message lui-même.
@@ -301,7 +301,7 @@ class Monde {
     gl.uniform1f(u("uAnneau"), scene.anneau);
     gl.uniform1f(u("uEchantillons"), echantillons);
     gl.uniform3f(u("uFond"), ...scene.fond);
-    gl.uniform3f(u("uTeinte"), ...LUMIERE);
+    gl.uniform3f(u("uTeinte"), ...(scene.teinte ?? LUMIERE));
     gl.uniform3f(u("uSoleil"), ...scene.soleil);
     gl.uniform3f(u("uRayons"), ...scene.rayons);
     gl.uniform4f(u("uMessage"), ...scene.message, scene.puissance);

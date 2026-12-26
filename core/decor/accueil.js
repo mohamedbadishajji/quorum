@@ -1,18 +1,8 @@
 // Accueil : le récit d'une vente. Le défilement fait avancer la caméra d'un agent à l'autre.
-// Collé à la suite de `monde.js` et `lettres.js` par `core/decor/__init__.py`.
+// Collé à la suite de `monde.js`, `lettres.js`, `voix.js` et `cercle.js` par `core/decor/__init__.py`.
 
-const RAYON = 4.6; // distance entre un agent et l'orchestrateur
-const TAILLE = 0.72;
-const ORDRE = [
-  "sales", "customer_intelligence", "security", "humain", "payment", "financial_analyst", "strategy",
-];
-const PAS = (Math.PI * 2) / ORDRE.length;
-const ETROIT = 900; // comme dans `accueil.css`
 const ARRIVEE_MS = 2100;
 const ACCROCHE = "Six agents vendent.\nAucun n'encaisse seul.";
-
-const autour = (angle, rayon, y) => [Math.sin(angle) * rayon, y, Math.cos(angle) * rayon];
-const place = (n) => autour(n * PAS, RAYON, TAILLE);
 
 const RECITS = new WeakMap();
 
@@ -52,16 +42,11 @@ const PREUVES = {
   chiffres: (lignes) => creer("dl", "chiffres", lignes.map(([nom, nombre]) => creer("div", "", [creer("dd", "", nombre.toLocaleString("fr-FR")), creer("dt", "", nom)]))),
 };
 
-class Recit {
+class Recit extends Voyage {
   constructor(racine) {
+    super(racine.querySelector("canvas"));
     this.racine = racine.querySelector(".accueil");
     this.un = (selecteur) => this.racine.querySelector(selecteur);
-    this.defileur = document.querySelector('[data-testid="stMain"]');
-    this.canvas = this.un("canvas");
-    this.fin = new AbortController();
-    this.but = 0; // place dans le récit, de 0 (titre) au nombre d'écrans
-    this.ici = 0;
-    this.souris = { x: 0, y: 0, vx: 0, vy: 0 };
     this.debut = performance.now() + 120;
     this.racine.addEventListener("click", (e) => this.suivre(e), { signal: this.fin.signal });
     this.fixes = [
@@ -124,89 +109,44 @@ class Recit {
   }
 
   monter() {
+    if (calme()) this.debut = -Infinity;
     try {
-      this.atelier = new Atelier(this.canvas, (t, ecart) => this.composer(t, ecart));
+      this.partir(this.racine);
     } catch (erreur) {
       console.warn("Décor 3D indisponible :", erreur.message);
       this.racine.classList.add("sans-decor");
       return;
     }
-    const options = { signal: this.fin.signal, passive: true };
-    this.defileur.addEventListener("scroll", () => this.situer(), options);
-    this.racine.addEventListener("pointermove", (e) => {
-      if (e.pointerType !== "mouse" || calme()) return;
-      const cadre = this.canvas.getBoundingClientRect();
-      this.souris.vx = ((e.clientX - cadre.left) / cadre.width - 0.5) * 2;
-      this.souris.vy = ((e.clientY - cadre.top) / cadre.height - 0.5) * 2;
-      this.atelier.demander();
-    }, options);
-    this.taille = new ResizeObserver(() => this.mesurer());
     this.taille.observe(this.racine);
-    if (calme()) this.debut = -Infinity;
-    this.mesurer();
-    this.ici = this.but; // retour sur la page au milieu du récit : pas de traversée
   }
 
-  mesurer() {
-    if (!this.atelier) return;
-    const origine = this.racine.getBoundingClientRect().top;
-    this.centres = [...this.racine.querySelectorAll(".ecran")].map((e) => {
-      const cadre = e.getBoundingClientRect();
-      return cadre.top - origine + cadre.height / 2;
-    });
-    this.format = this.canvas.clientWidth / this.canvas.clientHeight;
-    this.etroit = innerWidth <= ETROIT;
-    this.vues = this.centres.map((_, n) => this.vue(n));
-    this.situer();
-  }
-
-  situer() {
-    const milieu = this.defileur.getBoundingClientRect().top - this.racine.getBoundingClientRect().top + this.canvas.clientHeight / 2;
-    const suivant = this.centres.findIndex((c) => c > milieu);
-    if (suivant === -1) this.but = this.centres.length - 1;
-    else if (suivant === 0) this.but = 0;
-    else this.but = suivant - 1 + (milieu - this.centres[suivant - 1]) / (this.centres[suivant] - this.centres[suivant - 1]);
-    this.atelier.demander();
+  trouver() {
+    return [...this.racine.querySelectorAll(".ecran")].map((e) => this.hauteur(e));
   }
 
   // Caméra et message pour chaque écran du récit.
   vue(n) {
     const { etroit, format } = this;
-    const droite = etroit ? 0 : 0.34 * format;
     const fin = this.centres.length - 1;
-    let v;
     if (n === 0) {
       // Sur un grand écran, le texte s'éloigne du bord : la scène se décale avec lui.
       const bord = Math.max(0.055, 0.5 - 640 / this.canvas.clientWidth);
-      v = {
+      return {
         oeil: etroit ? [6.2, 6.4, 10.4] : [5.2, 4.4, 10.2], cible: [0, 0.7, 0], focale: etroit ? 1.48 : 2.12 * Math.min(1, format / 1.75),
         decalage: etroit ? [0, -0.42] : [(0.36 + (bord - 0.055) * 0.5) * format, -0.14], message: [0.6, 0.5, 2.5], puissance: 2.3,
       };
-    } else if (n <= ORDRE.length) {
-      const angle = (n - 1) * PAS;
-      const [x, , z] = place(n - 1);
-      const camera = angle + 0.75;
-      const vers = (a, d, y) => [x + Math.sin(a) * d, y, z + Math.cos(a) * d];
-      v = {
-        oeil: vers(camera, 3.7, 1.42), cible: [x, 0.74, z], focale: etroit ? 1.35 : 2.35,
-        decalage: etroit ? [0, 0.4] : [droite, 0.02], message: vers(camera - 0.62, 1.5, 0.2), puissance: 1.25,
-      };
-    } else if (n < fin) {
-      v = {
+    }
+    if (n <= ORDRE.length) return devantAgent(n - 1, this);
+    if (n < fin) {
+      return {
         oeil: [0.6, 15.5, 7.5], cible: [0, 0, 0], focale: etroit ? 1.2 : 2.3,
-        decalage: etroit ? [0, 0.55] : [droite, 0], message: [0, 3.6, 0], puissance: 4.5,
-      };
-    } else {
-      v = {
-        oeil: autour(-PAS / 2, 12.2, 1.25), cible: [0, 0.9, 0], focale: etroit ? 1.3 : 2.7,
-        decalage: etroit ? [0, 0.62] : [0, 0.5], message: autour(-PAS / 2, 3.1, 0.4), puissance: 2.6,
+        decalage: etroit ? [0, 0.55] : [0.34 * format, 0], message: [0, 3.6, 0], puissance: 4.5,
       };
     }
-    v.lacets = [Math.atan2(v.oeil[0], v.oeil[2]) + 0.35, ...ORDRE.map((_, k) => {
-      const [x, , z] = place(k);
-      return Math.atan2(v.oeil[0] - x, v.oeil[2] - z);
-    })];
-    return v;
+    return {
+      oeil: autour(-PAS / 2, 12.2, 1.25), cible: [0, 0.9, 0], focale: etroit ? 1.3 : 2.7,
+      decalage: etroit ? [0, 0.62] : [0, 0.5], message: autour(-PAS / 2, 3.1, 0.4), puissance: 2.6,
+    };
   }
 
   // Entre deux agents, le message repasse toujours par l'orchestrateur.
@@ -222,31 +162,9 @@ class Recit {
   }
 
   composer(maintenant, ecart) {
-    const suivi = calme() ? 1 : 1 - Math.exp(-ecart / 130);
-    this.ici += (this.but - this.ici) * suivi;
-    if (Math.abs(this.but - this.ici) < 0.0008) this.ici = this.but;
-    const s = this.souris;
-    s.x += (s.vx - s.x) * suivi;
-    s.y += (s.vy - s.y) * suivi;
-    const sourisBouge = Math.hypot(s.vx - s.x, s.vy - s.y) > 0.002;
-
-    const n = Math.min(Math.floor(this.ici), this.vues.length - 2);
-    const reste = this.ici - n;
-    const t = deplacer(borner((reste - 0.12) / 0.76)); // la caméra s'arrête devant chaque agent
-    const [a, b] = [this.vues[n], this.vues[n + 1]];
-    const mix = (cle) => melanger(a[cle], b[cle], t);
-
+    const { n, reste, mix, oeil, lacets, bouge } = this.avancer(ecart);
     const arrivee = borner((maintenant - this.debut) / ARRIVEE_MS);
     const tombe = (k) => (1 - entrer(borner(arrivee * 1.9 - 0.1 * k))) * 9;
-    const oeil = mix("oeil");
-    const cote = unitaire(croiser(moins(mix("cible"), oeil), [0, 1, 0]));
-    const ampleur = this.etroit ? 0 : 0.55;
-    const camera = [oeil[0] + cote[0] * s.x * ampleur, oeil[1] - s.y * ampleur * 0.45, oeil[2] + cote[2] * s.x * ampleur];
-
-    const lacets = a.lacets.map((l, k) => {
-      const ecartAngle = Math.atan2(Math.sin(b.lacets[k] - l), Math.cos(b.lacets[k] - l));
-      return l + ecartAngle * t;
-    });
     const eclat = (k) => borner(1.25 - Math.abs(this.ici - k) * 2.6);
     const message = this.trajet(n, borner((reste - 0.08) / 0.84));
     const venue = entrer(borner(arrivee * 2.4 - 1.4));
@@ -259,12 +177,12 @@ class Recit {
       tours: lacets.map((l, k) => [Math.cos(l), Math.sin(l), k ? eclat(k) * (k === this.parle ? 1.5 + Math.sin(maintenant / 95) * 0.7 : 1) : 0]),
       message: melanger([message[0] - 7, message[1] + 2.5, message[2] + 3], message, venue),
       puissance: mix("puissance") * venue,
-      oeil: camera,
+      oeil,
       cible: mix("cible"),
       focale: mix("focale") * (0.88 + 0.12 * entrer(arrivee)),
       decalage: mix("decalage"),
       anneau: RAYON,
-      bouge: this.ici !== this.but || arrivee < 1 || sourisBouge || Boolean(this.parle && !calme()),
+      bouge: bouge || arrivee < 1 || Boolean(this.parle && !calme()),
     };
     this.nommer(scene, arrivee);
     return scene;
@@ -297,9 +215,7 @@ class Recit {
 
   arreter() {
     this.lecteurs?.forEach((lecteur) => lecteur.arreter());
-    this.fin.abort();
-    this.taille?.disconnect();
-    this.atelier?.arreter();
+    super.arreter();
   }
 }
 

@@ -24,7 +24,10 @@ VALIDATION = "pages/2_Validation.py"
 DASHBOARD = "pages/3_Dashboard.py"
 CONNEXION = "pages/4_Connexion.py"
 INSCRIPTION = "pages/5_Inscription.py"
-PAGES = [ACCUEIL, CLIENT, VALIDATION, DASHBOARD, CONNEXION, INSCRIPTION]
+MES_ACHATS = "pages/6_Mes_achats.py"
+MON_COMPTE = "pages/7_Mon_compte.py"
+DU_CLIENT = [CLIENT, MES_ACHATS, MON_COMPTE]  # ouvertes par défaut avec le client 1
+PAGES = [ACCUEIL, VALIDATION, DASHBOARD, CONNEXION, INSCRIPTION, *DU_CLIENT]
 EQUIPE = {VALIDATION: CONSEILLER, DASHBOARD: RESPONSABLE}
 
 
@@ -49,7 +52,7 @@ def ouvrir(page: str, compte: Compte | None = ..., scenario: str = "client1") ->
 
     `compte=None` ouvre la page sans connexion.
     """
-    if compte is ... and page == CLIENT:
+    if compte is ... and page in DU_CLIENT:
         with closing(connecter(config.CHEMIN_DB)) as c:
             initialiser(c)
             compte = Orchestrateur(c).essayer("Nour T.")
@@ -86,16 +89,29 @@ def fil(at: AppTest) -> list[tuple[str, str]]:
 
 def composant(at: AppTest, nom: str) -> str | None:
     """Données JSON envoyées à un composant dessiné par nous, ou None s'il est absent."""
-    trouves = (c.proto for c in at.get("bidi_component") if c.proto.component_name == nom)
-    return next((c.json for c in trouves), None)
+    return next(iter(composants(at, nom)), None)
+
+
+def composants(at: AppTest, nom: str) -> list[str]:
+    protos = (c.proto for c in at.get("bidi_component"))
+    return [c.json for c in protos if c.component_name == nom]
+
+
+def ecrits(donnees) -> list[str]:
+    """Tous les textes d'une donnée JSON."""
+    if isinstance(donnees, dict):
+        donnees = list(donnees.values())
+    if isinstance(donnees, list):
+        return [texte for d in donnees for texte in ecrits(d)]
+    return [str(donnees)]
 
 
 def tout(at: AppTest) -> str:
     """Tout ce qui est écrit sur la page."""
     blocs = (at.title, at.subheader, at.markdown, at.caption, at.text, at.info, at.warning)
     tables = [str(d.value.to_dict()) for d in at.dataframe]
-    titre = json.loads(composant(at, "enseigne") or "{}")  # le titre et la légende de la page
-    dessine = [titre.get("titre", ""), titre.get("resume", "")]
+    noms = ("enseigne", "portail", "pile", "pieces", "badge")
+    dessine = [t for nom in noms for c in composants(at, nom) for t in ecrits(json.loads(c))]
     ecrit = [str(e.value) for bloc in blocs for e in bloc] + tables + dessine
     return "\n".join(ecrit).replace("\u00a0", " ")
 

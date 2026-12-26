@@ -176,7 +176,8 @@ with colonne_offre.popover(
     "Réglages de la démonstration", icon=":material/tune:", width="stretch"
 ):
     if scenario in ui.CLIENTS_DEMO:
-        st.markdown(f"**{' '.join(ui.CLIENTS_DEMO[scenario])}**")
+        nom, resume, _ = ui.CLIENTS_DEMO[scenario]
+        st.markdown(f"**{nom} {resume}**")
         st.page_link(
             ui.CONNEXION, label="Jouer un autre client", icon=":material/switch_account:"
         )

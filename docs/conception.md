@@ -106,14 +106,14 @@ Toute transition absente de ce tableau est refusée et journalisée.
 
 | Agent | Principal | Secours |
 |---|---|---|
-| 1. Sales (Ora) | Groq `qwen/qwen3.8-27b` | Gemini `gemini-3.8-flash` |
+| 1. Sales (Ora) | Groq `qwen/qwen3.8-27b` | Gemini `gemini-3.5-flash-lite` |
 | 2. Customer Intelligence (Iris) | Groq `openai/gpt-oss-120b` | Groq `openai/gpt-oss-20b` |
 | 3. Payment (Denar) | Python | – |
 | 4. Financial Analyst (Quanta) | SQL | – |
 | 5. Business Strategy (Helix) | Gemini `gemini-3.8-flash` | Groq `qwen/qwen3.8-27b` |
 | 6. Security & Fraud (Aegis) | Règles Python + Groq `meta-llama/llama-prompt-guard-2-86m` | Règles seules |
 
-Modèle principal de Sales changé le 26 décembre 2026, à la demande du propriétaire : `gemini-3.8-flash` est limité à 20 requêtes par jour et souvent surchargé.
+Modèle principal de Sales changé le 26 décembre 2026, à la demande du propriétaire : `gemini-3.8-flash` est limité à 20 requêtes par jour et souvent surchargé. Son secours est devenu `gemini-3.5-flash-lite` le même jour, pour la même raison.
 
 Lecture à voix haute : voix françaises du navigateur, sur demande. Voix du client (bonus) : Groq `whisper-large-v3-turbo`.
 

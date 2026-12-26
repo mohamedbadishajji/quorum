@@ -29,7 +29,7 @@ MODES = {
 # Boutons du haut de l'accueil, selon le rôle : (texte, page)
 ACTIONS = {
     None: [("Parler à Ora", "Client"), ("Se connecter", "Connexion")],
-    Role.CLIENT: [("Parler à Ora", "Client")],
+    Role.CLIENT: [("Parler à Ora", "Client"), ("Voir mes achats", "Mes achats")],
     Role.CONSEILLER: [("Voir les demandes", "Validation")],
     Role.RESPONSABLE: [("Voir le dashboard", "Dashboard"), ("Voir les scripts", "Validation")],
 }
@@ -157,6 +157,8 @@ def raconter(role: Role | None) -> dict:
             "Pour le responsable : revenu, objections, alertes et journal des agents.",
         ),
     ]
+    if role == Role.CLIENT:
+        portes.append(("Mes achats", "Suivre", "Vos paiements simulés, échéance par échéance."))
     ouvertes = {nom for _, nom, _, roles in ui.MENU if role in roles}
     return {
         "mode": MODES[config.MODE_LLM],

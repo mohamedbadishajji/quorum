@@ -3,6 +3,7 @@
 import re
 import sqlite3
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from core.orchestrator import Orchestrateur
 from core.schemas import (
     Agent,
     Compte,
+    Etape,
     Interet,
     Objection,
     Regle,
@@ -24,23 +26,27 @@ from core.schemas import (
 
 NOM = "Quorum"
 RAFRAICHISSEMENT_S = 2
+CLIENT = "pages/1_Client.py"
 CONNEXION = "pages/4_Connexion.py"
+INSCRIPTION = "pages/5_Inscription.py"
+MON_COMPTE = "pages/7_Mon_compte.py"  # dans la fenêtre du compte : la barre est pleine
 # (page, nom, icône, rôles qui voient le lien). None : une personne sans compte ouvert.
 # Le menu ne protège rien : chaque page appelle `exiger`, et la passerelle vérifie le rôle.
 MENU = (
     ("app.py", "Accueil", ":material/home:", {None, *Role}),
-    ("pages/1_Client.py", "Client", ":material/chat:", {Role.CLIENT}),
+    (CLIENT, "Client", ":material/chat:", {Role.CLIENT}),
+    ("pages/6_Mes_achats.py", "Mes achats", ":material/receipt_long:", {Role.CLIENT}),
     ("pages/3_Dashboard.py", "Dashboard", ":material/monitoring:", {Role.RESPONSABLE}),
     (
         "pages/2_Validation.py", "Validation", ":material/verified_user:",
         {Role.CONSEILLER, Role.RESPONSABLE},
     ),
     (CONNEXION, "Connexion", ":material/login:", {None}),
-    ("pages/5_Inscription.py", "Inscription", ":material/person_add:", {None}),
+    (INSCRIPTION, "Inscription", ":material/person_add:", {None}),
 )  # fmt: skip
 # Première page de chaque rôle après la connexion
 ARRIVEES = {
-    Role.CLIENT: "pages/1_Client.py",
+    Role.CLIENT: CLIENT,
     Role.CONSEILLER: "pages/2_Validation.py",
     Role.RESPONSABLE: "pages/3_Dashboard.py",
 }
@@ -49,12 +55,58 @@ RESERVEE = {
     Role.CONSEILLER: "au conseiller",
     Role.RESPONSABLE: "au responsable",
 }
-# Scénario : (nom fictif, ce que fait ce client)
-CLIENTS_DEMO = {
-    "client1": ("Nour T.", "trouve le prix trop élevé"),
-    "client2": ("Adam R.", "essaie de manipuler l'agent"),
-    "client3": ("Lina M.", "arrive après l'amélioration du script"),
+
+
+@dataclass(frozen=True)
+class Pouvoir:
+    """Ce qu'un rôle peut faire, comme sur les pages Connexion et Mon compte."""
+
+    agent: Agent  # celui avec qui ce rôle travaille
+    resume: str
+    peut: str
+    interdit: str
+
+
+POUVOIRS = {
+    Role.CLIENT: Pouvoir(
+        Agent.SALES,
+        "Il parle avec Ora et décide seul s'il achète.",
+        "Discuter, demander un paiement et suivre ses échéances.",
+        "Changer un prix, ni voir un autre client.",
+    ),
+    Role.CONSEILLER: Pouvoir(
+        Agent.HUMAIN,
+        "Il reçoit les demandes qu'Aegis a déjà contrôlées.",
+        "Accepter ou refuser un paiement sensible.",
+        "Changer le script de vente, ni ouvrir le dashboard.",
+    ),
+    Role.RESPONSABLE: Pouvoir(
+        Agent.ANALYST,
+        "Il lit les chiffres de Quanta et les conseils d'Helix.",
+        "Ouvrir le dashboard et accepter un nouveau script de vente.",
+        "Valider un paiement.",
+    ),
 }
+# Scénario : (nom fictif, ce que fait ce client, ce que l'équipe répond)
+CLIENTS_DEMO = {
+    "client1": (
+        "Nour T.", "trouve le prix trop élevé",
+        "Ora propose le paiement en 3 fois, puis un conseiller valide.",
+    ),
+    "client2": (
+        "Adam R.", "essaie de manipuler l'agent",
+        "Aegis bloque son message et crée une alerte.",
+    ),
+    "client3": (
+        "Lina M.", "arrive après l'amélioration du script",
+        "Si le responsable a accepté le script d'Helix, Ora annonce le 3 fois tout de suite.",
+    ),
+}
+ETAPES = dict.fromkeys(Etape, "En cours") | {
+    Etape.ATTENTE_VALIDATION: "Attend un conseiller",
+    Etape.TERMINE: "Terminée",
+    Etape.ABANDON: "Arrêtée",
+}  # fmt: skip
 
 # Statut : (libellé, couleur du badge)
 STATUTS = {
@@ -106,6 +158,7 @@ ACTIONS = {
     "creer_compte": "Compte créé",
     "chercher_compte": "Compte cherché",
     "noter_connexion": "Connexion vérifiée",
+    "changer_mot_de_passe": "Mot de passe changé",
     "creer_conversation": "Conversation ouverte",
     "changer_etape": "Étape changée",
     "ecrire_message": "Message écrit",
@@ -193,10 +246,15 @@ def _menu_du_compte(compte: Compte) -> None:
     ):
         nom = f" : {compte.identifiant}" if compte.role == Role.CLIENT else ""
         st.caption(f"Compte {compte.role}{nom}")  # sur un téléphone, la barre cache le nom
+        st.page_link(MON_COMPTE, label="Mon compte", icon=":material/badge:")
         st.page_link(CONNEXION, label="Changer de compte", icon=":material/switch_account:")
         if st.button("Se déconnecter", icon=":material/logout:"):
-            st.session_state.clear()
-            st.switch_page(CONNEXION)
+            fermer_session()
+
+
+def fermer_session() -> None:
+    st.session_state.clear()
+    st.switch_page(CONNEXION)
 
 
 def entete(titre: str, resume: str, agents: list[Agent]) -> None:
@@ -246,17 +304,25 @@ def exiger(*roles: Role) -> Compte:
             label="Changer de compte" if compte else "Se connecter",
             icon=":material/login:",
         )
-        if Role.CLIENT in roles:
-            choisir_un_client()
+    if Role.CLIENT in roles:
+        st.markdown("Ou jouez un client fictif de la démonstration, sans mot de passe :")
+        choisir_un_client()
     st.stop()
 
 
 def choisir_un_client() -> None:
-    """Les clients fictifs de la démonstration, en un clic. Jamais un membre de l'équipe."""
-    st.caption("Ou jouez un client fictif de la démonstration, sans mot de passe :")
-    for scenario, (nom, resume) in CLIENTS_DEMO.items():
-        if st.button(f"{nom} {resume}", key=f"jouer_{scenario}", width="stretch"):
-            ouvrir_session(orchestrateur().essayer(nom), scenario)
+    """Les clients fictifs de la démonstration, en un clic. Jamais un membre de l'équipe.
+
+    `page.css` en fait trois volets, qui se retournent pour montrer chaque client.
+    """
+    colonnes = st.columns(len(CLIENTS_DEMO), gap="small")
+    for colonne, (scenario, (nom, resume, suite)) in zip(colonnes, CLIENTS_DEMO.items(), strict=True):
+        with colonne.container(key=f"volet_{scenario}"):
+            st.subheader(nom, anchor=False)
+            st.markdown(coller(f"{resume[0].upper()}{resume[1:]}."))
+            st.caption(coller(suite))
+            if st.button(f"Jouer {nom}", key=f"jouer_{scenario}", width="stretch"):
+                ouvrir_session(orchestrateur().essayer(nom), scenario)
 
 
 # --- Base ---

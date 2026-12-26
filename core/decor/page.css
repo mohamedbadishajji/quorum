@@ -91,9 +91,134 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
 .st-key-relief_offre, .st-key-relief_offre * { color: #eaf6f2 !important; }
 .st-key-relief_offre h3 { font-size: 2.15rem; line-height: 1.1; }
 
-.st-key-panneau_acces, .st-key-panneau_inscription { max-width: 520px; }
+.st-key-panneau_acces { max-width: 520px; }
 /* « Press Enter to submit form » : Streamlit ne traduit pas ce conseil. */
 [data-testid="stForm"] [data-testid="InputInstructions"] { display: none; }
+
+/* --- Connexion et inscription --- */
+
+/* La scène de `portail.css` est derrière tout le contenu, et suit la fenêtre : aucun bloc
+   au-dessus d'elle ne doit recevoir de `transform`, sinon elle défile avec la page. */
+[data-testid="stMainBlockContainer"]:has(.st-key-portail) { isolation: isolate; }
+[data-testid="stMainBlockContainer"]:has(.st-key-portail) > [data-testid="stVerticalBlock"] { gap: 0; }
+.st-key-ecran_compte {
+  --tete: calc(clamp(2.1rem, 4.4vw, 4rem) * 1.04 + 4.2rem); /* hauteur de `.portail` */
+  --haut: clamp(0px, calc(50vh - 330px), 180px);
+  min-height: calc(100vh - 124px);
+  min-height: calc(100dvh - 124px);
+  padding-top: var(--haut);
+  gap: 1.4rem;
+}
+.st-key-ecran_compte:has(.st-key-panneau_inscription) { --haut: clamp(0px, calc(50vh - 390px), 180px); }
+/* La place du titre est réservée : le formulaire ne bouge pas quand la scène arrive. */
+.st-key-portail { min-height: var(--tete); }
+.st-key-ecran_compte:not(:has(.st-key-portail)) { padding-top: calc(var(--haut) + var(--tete) + 1.4rem); }
+.st-key-panneau_connexion, .st-key-panneau_inscription {
+  max-width: 460px;
+  background: light-dark(rgba(252, 254, 253, 0.86), rgba(17, 38, 33, 0.84));
+  backdrop-filter: blur(16px) saturate(1.3);
+}
+.st-key-ecran_compte [data-testid="stTextInputRootElement"] { height: 48px; border-radius: 12px; }
+.st-key-ecran_compte input { font-size: 1.05rem; }
+.st-key-ecran_compte [data-testid="stFormSubmitButton"] button { min-height: 48px; border-radius: 12px; }
+.st-key-autres_choix { max-width: 460px; gap: 0.6rem 1rem; }
+.st-key-autres_choix a { font-weight: 600; }
+
+:is(.st-key-ecran_compte, .st-key-ecran_demo, .st-key-panneau_acces) [data-testid="stCaptionContainer"], [class*="st-key-volet_"] [data-testid="stCaptionContainer"] { opacity: 1; color: var(--encre-2); }
+:is(.st-key-ecran_compte, [class*="st-key-volet_"]) [data-testid="stCaptionContainer"] p { color: inherit; }
+
+/* Une règle se coche dès qu'elle est respectée : `portail.js` pose `data-tenue`. */
+[class*="st-key-regle_"] p { position: relative; padding-left: 1.7rem; font-size: 0.95rem; }
+[class*="st-key-regle_"] p::before {
+  content: "";
+  position: absolute;
+  top: 0.18em;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--encre-2);
+  color: light-dark(#ffffff, #06211c);
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+[class*="st-key-regle_"][data-tenue] p::before { content: "✓"; content: "✓" / "Règle respectée."; background: var(--vert); box-shadow: none; }
+
+.st-key-ecran_demo { min-height: 100vh; min-height: 100dvh; justify-content: center; gap: 1.8rem; }
+.st-key-ecran_demo h2 { max-width: 24ch; text-wrap: balance; font-size: clamp(1.9rem, 4vw, 3.4rem); line-height: 1.06; }
+
+/* --- Clients fictifs : trois volets qui forment QU, OR, UM, puis se retournent --- */
+
+[class*="st-key-volet_"] {
+  position: relative;
+  min-height: 252px;
+  padding: 1.35rem 1.5rem 1.5rem;
+  border-radius: 20px;
+  background: var(--carte);
+  box-shadow: 0 0 0 1px var(--bord), 0 24px 44px -30px var(--ombre);
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  animation: retourner_seul 1300ms cubic-bezier(0.645, 0.045, 0.355, 1) var(--attente, 250ms) both;
+}
+[class*="st-key-volet_"] h3 { padding-top: 0; font-size: 1.5rem; }
+[class*="st-key-volet_"] > :has([data-testid="stButton"]) { margin-top: auto; }
+[class*="st-key-volet_"] button { min-height: 44px; }
+[class*="st-key-volet_"]::before {
+  content: "QU";
+  content: "QU" / "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  overflow: hidden;
+  border-radius: 20px 0 0 20px;
+  font-family: var(--titre);
+  font-size: clamp(5rem, 13.5vw, 12rem);
+  font-weight: 760;
+  line-height: 1;
+  color: #eaf6f2;
+  background: linear-gradient(135deg, #0c5b50, #0a3d36);
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+}
+[data-testid="stColumn"]:nth-child(2) > * [class*="st-key-volet_"]::before { content: "OR"; content: "OR" / ""; justify-items: center; border-radius: 0; background: linear-gradient(135deg, #0a3d36, #0b352f); }
+[data-testid="stColumn"]:nth-child(3) > * [class*="st-key-volet_"]::before { content: "UM"; content: "UM" / ""; justify-items: start; border-radius: 0 20px 20px 0; background: linear-gradient(135deg, #0b352f, #0b2f2a); }
+[data-testid="stColumn"]:nth-child(1) > * [class*="st-key-volet_"] { --joint: 1rem; }
+[data-testid="stColumn"]:nth-child(2) > * [class*="st-key-volet_"] { --attente: 380ms; --rang: 1; }
+[data-testid="stColumn"]:nth-child(3) > * [class*="st-key-volet_"] { --joint: -1rem; --attente: 510ms; --rang: 2; }
+/* D'abord joints, puis séparés, puis retournés. */
+@keyframes retourner {
+  0% { transform: perspective(1500px) translateX(var(--joint, 0)) rotateY(180deg); }
+  28% { transform: perspective(1500px) translateX(0) rotateY(180deg); }
+}
+/* Le même mouvement sans le défilement. Un autre nom : sinon le navigateur continue le premier. */
+@keyframes retourner_seul {
+  0% { transform: perspective(1500px) translateX(var(--joint, 0)) rotateY(180deg); }
+  28% { transform: perspective(1500px) translateX(0) rotateY(180deg); }
+}
+/* Au défilement, sauf si la personne arrive par le lien « jouer un client fictif ». */
+@supports ((animation-timeline: view()) and (animation-range: 0% 100%)) {
+  .st-key-ecran_demo:not(:has(:target)) [class*="st-key-volet_"] {
+    animation: retourner linear both;
+    animation-timeline: view();
+    animation-range: cover 18% cover 40%;
+  }
+  @media (min-width: 761px) and (min-height: 600px) {
+    /* La section reste fixe pendant que les volets tournent. */
+    [data-testid="stLayoutWrapper"]:has(> .st-key-ecran_demo) { height: 190vh; height: 190dvh; view-timeline-name: --volets; }
+    .st-key-ecran_demo { position: sticky; top: 0; flex: none; height: 100vh; height: 100dvh; }
+    .st-key-ecran_demo:not(:has(:target)) [class*="st-key-volet_"] {
+      animation-timeline: --volets;
+      animation-range: contain calc(4% + var(--rang, 0) * 9%) contain calc(62% + var(--rang, 0) * 9%);
+    }
+  }
+}
+/* Un bouton atteint au clavier se voit tout de suite. */
+.st-key-ecran_demo [class*="st-key-volet_"]:focus-within, [class*="st-key-volet_"]:focus-within { animation: none; }
 
 /* Comparaison de deux scripts : la barre à gauche et la couleur marquent une ligne qui change. */
 [class*="st-key-retire_"], [class*="st-key-ajoute_"] { padding: 0.4rem 0.75rem; border-left: 3px solid transparent; }
@@ -127,7 +252,7 @@ button[data-testid^="stBaseButton"]:active { transform: scale(0.97); }
 /* Le vert clair de la nuit demande un texte sombre. */
 button[data-testid^="stBaseButton-primary"], button[data-testid^="stBaseButton-primary"] * { color: light-dark(#ffffff, #06211c) !important; }
 
-.st-key-decider a, .st-key-panneau_acces a, .st-key-panneau_demo a, .st-key-panneau_inscription a { width: fit-content; padding: 0.45rem 1rem; border-radius: 99px; background: light-dark(#e6eeeb, #1a3a33); }
+:is(.st-key-decider, .st-key-panneau_acces, .st-key-panneau_vide, .st-key-panneau_conversations, .st-key-autres_choix) a[data-testid="stPageLink-NavLink"] { width: fit-content; padding: 0.45rem 1rem; border-radius: 99px; background: light-dark(#e6eeeb, #1a3a33); }
 
 /* --- Chiffres et graphiques --- */
 
@@ -160,7 +285,7 @@ button[data-testid^="stBaseButton-primary"], button[data-testid^="stBaseButton-p
 
 /* --- Arrivée d'une page --- */
 
-[data-testid="stMainBlockContainer"]:not(:has(.st-key-accueil)) > [data-testid="stVerticalBlock"] > *:not(:has(.st-key-barre)):not(.st-key-barre) {
+[data-testid="stMainBlockContainer"]:not(:has(.st-key-accueil)) > [data-testid="stVerticalBlock"] > *:not(:has(.st-key-barre, .st-key-portail)):not(.st-key-barre) {
   animation: poser 520ms var(--sortie) both;
 }
 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > :nth-child(4) { animation-delay: 60ms; }
@@ -212,15 +337,24 @@ html.vague::view-transition-new(root) {
   .st-key-compte button [data-testid="stMarkdownContainer"] { display: none; }
   .st-key-compte button { padding: 0 0.5rem; }
 }
+@media (max-width: 900px) {
+  .st-key-ecran_compte { --haut: 0px !important; --tete: calc(2.1rem * 1.04 + 3.5rem + 27vh); }
+}
 @media (max-width: 760px) {
   [data-testid="stMainBlockContainer"] { padding: 72px 16px 32px; }
+  .st-key-ecran_compte { min-height: 0; padding-bottom: 2rem; }
+  [class*="st-key-volet_"] { min-height: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-testid="stChatMessage"],
-  [class*="st-key-carte_"], .st-key-panneau_journal,
+  [class*="st-key-carte_"], [class*="st-key-volet_"], .st-key-panneau_journal,
   [class*="st-key-chiffre_"] [data-testid="stMetricValue"],
   [data-testid="stPlotlyChart"] .barlayer .point path,
   [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > * { animation: none !important; }
-  [class*="st-key-relief_"], .st-key-menu a[data-testid="stPageLink-NavLink"], button[data-testid^="stBaseButton"] { transition: none; }
+  [class*="st-key-relief_"], .st-key-menu a[data-testid="stPageLink-NavLink"], button[data-testid^="stBaseButton"], [class*="st-key-regle_"] p::before { transition: none; }
+}
+/* Le lien « jouer un client fictif » fait glisser la page jusqu'aux volets. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid="stMain"]:has(.st-key-ecran_compte) { scroll-behavior: smooth; }
 }

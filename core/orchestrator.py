@@ -130,11 +130,15 @@ class Orchestrateur:
     # --- Actions des pages ---
 
     def inscrire(self, identifiant: str, mot_de_passe: str) -> Compte:
-        """Crée un compte client, ou lève `InscriptionRefusee` avec une explication."""
+        """Crée un compte client, ou lève `SaisieRefusee` avec une explication."""
         return comptes.inscrire(self._acces[Agent.ORCHESTRATEUR], identifiant, mot_de_passe)
 
     def connecter(self, identifiant: str, mot_de_passe: str) -> Compte | None:
         return comptes.connecter(self._acces[Agent.SECURITY], identifiant, mot_de_passe)
+
+    def changer_mot_de_passe(self, compte: Compte, ancien: str, nouveau: str) -> None:
+        """Lève `SaisieRefusee` si l'ancien est faux ou si le nouveau est trop faible."""
+        comptes.changer(self._acces[Agent.SECURITY], compte, ancien, nouveau)
 
     def essayer(self, nom: str) -> Compte:
         """Compte d'un client de la démonstration, sans mot de passe.

@@ -8,7 +8,7 @@ import pytest
 
 from conftest import CONSEILLER, RESPONSABLE, client, compter
 from core import comptes, config
-from core.comptes import InscriptionRefusee
+from core.comptes import SaisieRefusee
 from core.db import BaseAncienne, connecter, initialiser, recreer
 from core.gateway import ActionInterdite, OperationInvalide
 from core.orchestrator import PAIEMENT_BLOQUE, Orchestrateur
@@ -68,7 +68,7 @@ def test_journal_sans_pseudonyme_ni_empreinte(orch, conn):
     orch.connecter("Temoin", SECRET)
     orch.connecter("Temoin", "mauvais-mot")
     orch.connecter("Inconnu-temoin", SECRET)
-    with pytest.raises(InscriptionRefusee):
+    with pytest.raises(SaisieRefusee):
         orch.inscrire("Temoin", SECRET)
     orch.demarrer(compte)
     empreinte = conn.execute(
@@ -103,7 +103,7 @@ def test_pseudonyme_deja_pris(orch, conn, deja):
     orch.inscrire("Nour", SECRET)
     orch.inscrire("élodie", SECRET)
     avant = compter(conn, "comptes"), compter(conn, "clients")
-    with pytest.raises(InscriptionRefusee, match="déjà pris"):
+    with pytest.raises(SaisieRefusee, match="déjà pris"):
         orch.inscrire(deja, SECRET)
     assert (compter(conn, "comptes"), compter(conn, "clients")) == avant
 
@@ -111,12 +111,12 @@ def test_pseudonyme_deja_pris(orch, conn, deja):
 @pytest.mark.parametrize("reserve", ["Conseiller", "responsable", "AEGIS", "Ora", "Quorum"])
 def test_pseudonymes_reserves(orch, reserve):
     """Un client nommé « Aegis » pourrait tromper le conseiller qui lit sa demande."""
-    with pytest.raises(InscriptionRefusee, match="déjà pris"):
+    with pytest.raises(SaisieRefusee, match="déjà pris"):
         orch.inscrire(reserve, SECRET)
 
 
 def test_adresse_mail_refusee_comme_pseudonyme(orch, conn):
-    with pytest.raises(InscriptionRefusee, match="e-mail"):
+    with pytest.raises(SaisieRefusee, match="e-mail"):
         orch.inscrire("nour@exemple.tn", SECRET)
     assert compter(conn, "comptes", role="client") == 0
 
@@ -127,7 +127,7 @@ def test_adresse_mail_refusee_comme_pseudonyme(orch, conn):
      "nour\nadmin", "نور"],
 )  # fmt: skip
 def test_pseudonymes_refuses(orch, refuse):
-    with pytest.raises(InscriptionRefusee):
+    with pytest.raises(SaisieRefusee):
         orch.inscrire(refuse, SECRET)
 
 
@@ -140,7 +140,7 @@ def test_pseudonymes_acceptes(orch, accepte):
     "faible", ["", "7lettre", "a" * 129, "nour-nour", "NOUR-NOUR", "aaaaaaaaaa", "motdepasse"]
 )
 def test_mots_de_passe_refuses(orch, conn, faible):
-    with pytest.raises(InscriptionRefusee, match="mot de passe") as erreur:
+    with pytest.raises(SaisieRefusee, match="mot de passe") as erreur:
         orch.inscrire("Nour-Nour", faible)
     assert not faible or faible not in str(erreur.value)
     assert compter(conn, "comptes", role="client") == 0
