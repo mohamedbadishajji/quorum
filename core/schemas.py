@@ -23,6 +23,14 @@ class Agent(StrEnum):
     HUMAIN = "humain"
 
 
+class Role(StrEnum):
+    """Rôle d'un compte. Chacun a un seul pouvoir, vérifié par la passerelle."""
+
+    CLIENT = "client"
+    CONSEILLER = "conseiller"
+    RESPONSABLE = "responsable"
+
+
 class Etape(StrEnum):
     ACCUEIL = "ACCUEIL"
     DECOUVERTE = "DECOUVERTE"
@@ -61,6 +69,7 @@ class Regle(StrEnum):
     VALIDATION = "validation"
     NORMAL = "normal"
     INJECTION = "injection"
+    CONNEXION = "connexion"
     ERREUR = "erreur"
 
 
@@ -89,6 +98,15 @@ class Modele(BaseModel):
     """Base commune : tout champ inconnu est refusé."""
 
     model_config = ConfigDict(extra="forbid")
+
+
+class Compte(Modele):
+    """Une personne connectée. Ne contient jamais le mot de passe."""
+
+    id: str  # `conseiller` et `responsable` sont uniques : leur rôle est leur identifiant
+    identifiant: str  # pseudonyme, jamais écrit dans le journal
+    role: Role
+    client_id: str | None  # seulement pour un client
 
 
 class Formation(Modele):

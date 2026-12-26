@@ -1,25 +1,60 @@
-"""Outils communs aux pages : barre du haut, base, montants, dates, libellés et badges."""
+"""Outils communs aux pages : barre du haut, comptes, base, montants, libellés et badges."""
 
 import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
+from pathlib import Path
 
 import streamlit as st
 
-from core import config, decor
-from core.db import connecter, initialiser
+from core import comptes, config, decor
+from core.db import BaseAncienne, connecter, initialiser
 from core.orchestrator import Orchestrateur
-from core.schemas import Agent, Interet, Objection, Regle, Sentiment, StatutPaiement
+from core.schemas import (
+    Agent,
+    Compte,
+    Interet,
+    Objection,
+    Regle,
+    Role,
+    Sentiment,
+    StatutPaiement,
+)
 
 NOM = "Quorum"
 RAFRAICHISSEMENT_S = 2
+CONNEXION = "pages/4_Connexion.py"
+# (page, nom, icône, rôles qui voient le lien). None : une personne sans compte ouvert.
+# Le menu ne protège rien : chaque page appelle `exiger`, et la passerelle vérifie le rôle.
 MENU = (
-    ("app.py", "Accueil", ":material/home:"),
-    ("pages/1_Client.py", "Client", ":material/chat:"),
-    ("pages/2_Validation.py", "Validation", ":material/verified_user:"),
-    ("pages/3_Dashboard.py", "Dashboard", ":material/monitoring:"),
-)
+    ("app.py", "Accueil", ":material/home:", {None, *Role}),
+    ("pages/1_Client.py", "Client", ":material/chat:", {Role.CLIENT}),
+    ("pages/3_Dashboard.py", "Dashboard", ":material/monitoring:", {Role.RESPONSABLE}),
+    (
+        "pages/2_Validation.py", "Validation", ":material/verified_user:",
+        {Role.CONSEILLER, Role.RESPONSABLE},
+    ),
+    (CONNEXION, "Connexion", ":material/login:", {None}),
+    ("pages/5_Inscription.py", "Inscription", ":material/person_add:", {None}),
+)  # fmt: skip
+# Première page de chaque rôle après la connexion
+ARRIVEES = {
+    Role.CLIENT: "pages/1_Client.py",
+    Role.CONSEILLER: "pages/2_Validation.py",
+    Role.RESPONSABLE: "pages/3_Dashboard.py",
+}
+RESERVEE = {
+    Role.CLIENT: "aux clients",
+    Role.CONSEILLER: "au conseiller",
+    Role.RESPONSABLE: "au responsable",
+}
+# Scénario : (nom fictif, ce que fait ce client)
+CLIENTS_DEMO = {
+    "client1": ("Nour T.", "trouve le prix trop élevé"),
+    "client2": ("Adam R.", "essaie de manipuler l'agent"),
+    "client3": ("Lina M.", "arrive après l'amélioration du script"),
+}
 
 # Statut : (libellé, couleur du badge)
 STATUTS = {
@@ -49,6 +84,7 @@ REGLES = {
     Regle.NORMAL: "Paiement normal",
     Regle.INJECTION: "Manipulation",
     Regle.ERREUR: "Panne du contrôle",
+    Regle.CONNEXION: "Compte bloqué",
 }
 INTERETS = {Interet.FORT: "Fort", Interet.MOYEN: "Moyen", Interet.FAIBLE: "Faible"}
 OBJECTIONS = {
@@ -66,6 +102,10 @@ SENTIMENTS = {
 }
 # Type d'un événement du journal : libellé
 ACTIONS = {
+    "creer_client": "Client créé",
+    "creer_compte": "Compte créé",
+    "chercher_compte": "Compte cherché",
+    "noter_connexion": "Connexion vérifiée",
     "creer_conversation": "Conversation ouverte",
     "changer_etape": "Étape changée",
     "ecrire_message": "Message écrit",
@@ -91,6 +131,7 @@ ACTIONS = {
     "ecrire_recommandation": "Recommandation écrite",
     "bloquer_recommandation": "Script bloqué",
     "reponse_strategy": "Réponse d'Helix",
+    "demander_recommandation": "Recommandation demandée",
     "recommandation_impossible": "Recommandation impossible",
     "action_refusee": "Action refusée",
     "action_echouee": "Action échouée",
@@ -100,7 +141,7 @@ ACTIONS = {
 
 
 def ouvrir_page(titre: str) -> None:
-    """Début de chaque page : onglet du navigateur, style et barre du haut.
+    """Début de chaque page : onglet du navigateur, style, base et barre du haut.
 
     Le menu est écrit ici, car celui de Streamlit appellerait l'accueil « app ». Avec
     `st.navigation`, une page ouverte par son adresse perdrait ses noms et ses réglages.
@@ -108,12 +149,54 @@ def ouvrir_page(titre: str) -> None:
     # Un emoji, et pas une icône Material : le navigateur irait la chercher sur internet.
     st.set_page_config(page_title=titre, page_icon="🎓", layout="wide")
     decor.styler_la_page()
+    a_jour = _preparer_la_base()
+    compte = compte_ouvert() if a_jour else None
     with st.container(key="barre", horizontal=True, vertical_alignment="center"):
         st.html(f'<span class="marque">{NOM}</span>')
         with st.container(key="menu", horizontal=True):
-            for page, nom, icone in MENU:
-                st.page_link(page, label=nom, icon=icone)
+            for page, nom, icone, roles in MENU:
+                if (compte and compte.role) in roles:
+                    st.page_link(page, label=nom, icon=icone)
+        if compte:
+            _menu_du_compte(compte)
         decor.bouton_jour_nuit()
+    if not a_jour:
+        st.error(
+            "La base date d'une version plus ancienne de l'application. Lancez"
+            " `python -m data.seed` : cette commande efface la base, puis la remplit."
+        )
+        st.stop()
+
+
+def _preparer_la_base() -> bool:
+    """Crée la base au premier lancement. Renvoie False si ses tables sont trop anciennes."""
+    try:
+        with closing(connecter(config.CHEMIN_DB)) as conn:
+            initialiser(conn)
+    except BaseAncienne:
+        return False
+    _ouvrir_les_comptes_de_l_equipe(config.CHEMIN_DB)
+    return True
+
+
+@st.cache_resource(show_spinner=False)
+def _ouvrir_les_comptes_de_l_equipe(chemin: Path) -> None:
+    """Une seule fois par lancement : le calcul d'un mot de passe est lent exprès."""
+    with closing(connecter(chemin)) as conn:
+        comptes.preparer_equipe(conn)
+
+
+def _menu_du_compte(compte: Compte) -> None:
+    with (
+        st.container(key="compte", width="content"),
+        st.popover(compte.identifiant, icon=":material/account_circle:"),
+    ):
+        nom = f" : {compte.identifiant}" if compte.role == Role.CLIENT else ""
+        st.caption(f"Compte {compte.role}{nom}")  # sur un téléphone, la barre cache le nom
+        st.page_link(CONNEXION, label="Changer de compte", icon=":material/switch_account:")
+        if st.button("Se déconnecter", icon=":material/logout:"):
+            st.session_state.clear()
+            st.switch_page(CONNEXION)
 
 
 def entete(titre: str, resume: str, agents: list[Agent]) -> None:
@@ -122,14 +205,66 @@ def entete(titre: str, resume: str, agents: list[Agent]) -> None:
     decor.enseigne(titre, resume, agents)
 
 
-def orchestrateur() -> Orchestrateur:
-    """Une connexion par exécution de page, car SQLite refuse de changer de thread.
+# --- Comptes ---
 
-    Crée aussi la base au premier lancement.
+
+def compte_ouvert() -> Compte | None:
+    """Compte connecté dans cet onglet, ou None.
+
+    La session garde seulement son identifiant : le rôle est relu dans la base à chaque fois.
     """
-    conn = connecter(config.CHEMIN_DB)
-    initialiser(conn)
-    return Orchestrateur(conn)
+    compte = lire_ligne(
+        "SELECT id, identifiant, role, client_id FROM comptes WHERE id = ?",
+        st.session_state.get("compte_id"),
+    )
+    return compte and Compte(**compte)
+
+
+def ouvrir_session(compte: Compte, scenario: str | None = None) -> None:
+    """Connecte ce compte dans cet onglet et ouvre sa page.
+
+    Tout est effacé avant : le compte suivant ne voit rien du précédent. Si un double clic
+    coupe la page au milieu, personne n'est connecté.
+    """
+    st.session_state.clear()
+    st.session_state.scenario = scenario
+    st.session_state.compte_id = compte.id
+    st.switch_page(ARRIVEES[compte.role])
+
+
+def exiger(*roles: Role) -> Compte:
+    """Renvoie le compte ouvert, ou arrête la page ici si son rôle ne convient pas."""
+    compte = compte_ouvert()
+    if compte and compte.role in roles:
+        return compte
+    with st.container(key="panneau_acces"):
+        st.subheader(f"Page réservée {' et '.join(RESERVEE[role] for role in roles)}")
+        if compte:
+            st.markdown(coller(f"Vous utilisez le compte « {compte.identifiant} », qui n'y a pas droit."))
+        st.page_link(
+            CONNEXION,
+            label="Changer de compte" if compte else "Se connecter",
+            icon=":material/login:",
+        )
+        if Role.CLIENT in roles:
+            choisir_un_client()
+    st.stop()
+
+
+def choisir_un_client() -> None:
+    """Les clients fictifs de la démonstration, en un clic. Jamais un membre de l'équipe."""
+    st.caption("Ou jouez un client fictif de la démonstration, sans mot de passe :")
+    for scenario, (nom, resume) in CLIENTS_DEMO.items():
+        if st.button(f"{nom} {resume}", key=f"jouer_{scenario}", width="stretch"):
+            ouvrir_session(orchestrateur().essayer(nom), scenario)
+
+
+# --- Base ---
+
+
+def orchestrateur() -> Orchestrateur:
+    """Une connexion par exécution de page, car SQLite refuse de changer de thread."""
+    return Orchestrateur(connecter(config.CHEMIN_DB))
 
 
 def lire(sql: str, *valeurs) -> list[sqlite3.Row]:

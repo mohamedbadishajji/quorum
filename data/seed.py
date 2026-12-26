@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from agents import payment, security
-from core import config
+from core import comptes, config
 from core.db import connecter, recreer
 from core.gateway import Passerelle
 from core.orchestrator import MESSAGE_BLOQUE
@@ -29,6 +29,7 @@ from core.schemas import (
     ModePaiement,
     Objection,
     Regle,
+    Role,
     Sentiment,
     StatutPaiement,
 )
@@ -124,6 +125,7 @@ def generer(conn, graine: int = 42, fin: date | None = None) -> None:
     S'arrêter la veille évite des conversations datées dans le futur, et les
     clients de la démonstration apparaissent seuls à la date du jour.
     """
+    comptes.preparer_equipe(conn)
     hasard = random.Random(graine)
     fin = fin or date.today() - timedelta(days=1)
     clients = _inventer_clients(hasard)
@@ -190,9 +192,9 @@ class _Simulation:
         else:
             formation = self.hasard.choice(list(config.CATALOGUE.values()))
 
-        self.session_id = self.acces[Agent.ORCHESTRATEUR].executer(
-            "creer_conversation", nom_client=nom, source="genere"
-        )
+        ouvrir = self.acces[Agent.ORCHESTRATEUR].executer
+        client_id = ouvrir("creer_client", nom=nom, source="genere")
+        self.session_id = ouvrir("creer_conversation", client_id=client_id)
         self._etape(Etape.DECOUVERTE)
         self._client(self.hasard.choice(OUVERTURES).format(formation.titre))
         if client.injection:
@@ -264,7 +266,10 @@ class _Simulation:
                 "SELECT id FROM validations WHERE type = 'paiement' AND element_id = ?", demande.id
             )
             self.acces[Agent.HUMAIN].executer(
-                "trancher_validation", validation_id=validation_id, accepte=True
+                "trancher_validation",
+                validation_id=validation_id,
+                accepte=True,
+                compte_id=Role.CONSEILLER,
             )
             autorisation_id = acces_security.executer("creer_autorisation", demande_id=demande.id)
         self._etape(Etape.PAIEMENT_EN_COURS)

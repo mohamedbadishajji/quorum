@@ -13,7 +13,7 @@ from core.db import connecter
 from core.equipe import AGENTS
 from core.gateway import Passerelle
 from core.llm import ErreurLLM
-from core.schemas import Agent, Indicateurs, Sentiment, VersionScript
+from core.schemas import Agent, Indicateurs, Role, Sentiment, VersionScript
 
 # Une seule couleur par graphique : les noms sont écrits sur l'axe. Contrastes vérifiés.
 VERT = "#00897b"
@@ -119,7 +119,8 @@ def afficher_chiffres(i: Indicateurs) -> None:
     chiffre(
         "Alertes de sécurité",
         str(alertes),
-        "Manipulations, montants modifiés, tentatives répétées et actions interdites.",
+        "Manipulations, montants modifiés, tentatives répétées, comptes bloqués et actions"
+        " interdites.",
     )
 
 
@@ -281,7 +282,7 @@ def demander_recommandation() -> None:
     """Aucune commande Streamlit ici : un deuxième clic pourrait couper l'appel au modèle."""
     demande.en_cours, demande.echec = True, None
     try:
-        ui.orchestrateur().demander_recommandation()
+        ui.orchestrateur().demander_recommandation(compte)
     except ErreurLLM:
         demande.echec = situation()
     finally:
@@ -418,7 +419,7 @@ ui.entete(
     " langage. La page se met à jour seule.",
     [Agent.ANALYST, Agent.PAYMENT],
 )
-ui.orchestrateur()  # crée la base au premier lancement
+compte = ui.exiger(Role.RESPONSABLE)
 # Un objet simple : `st.session_state` peut interrompre la page pendant un double clic.
 demande = st.session_state.setdefault("demande", SimpleNamespace(en_cours=False, echec=None))
 evenement, en_cours = dernier_evenement(), demande.en_cours
@@ -443,7 +444,7 @@ if indicateurs.par_jour:
     afficher_graphiques(indicateurs)
     afficher_amelioration(indicateurs)
 else:
-    st.info("Aucune conversation pour l'instant. Ouvrez la page Client pour en commencer une.")
+    st.info("Aucune conversation pour l'instant. Elles commencent quand un client écrit à Ora.")
     afficher_chiffres(indicateurs)
 with st.container(key="panneau_journal"):
     afficher_journal()

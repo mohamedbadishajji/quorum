@@ -15,11 +15,12 @@ from decimal import Decimal
 from uuid import uuid4
 
 from agents import customer_intelligence, financial_analyst, payment, sales, security, strategy
-from core import config, llm
+from core import comptes, config, llm
 from core.gateway import OperationInvalide, Passerelle
 from core.llm import ErreurLLM, ReponseLLM
 from core.schemas import (
     Agent,
+    Compte,
     Decision,
     DemandePaiement,
     Etape,
@@ -128,10 +129,24 @@ class Orchestrateur:
 
     # --- Actions des pages ---
 
-    def demarrer(self, nom_client: str, scenario: str | None = None) -> str:
-        """Ouvre une conversation et renvoie son identifiant."""
+    def inscrire(self, identifiant: str, mot_de_passe: str) -> Compte:
+        """Crée un compte client, ou lève `InscriptionRefusee` avec une explication."""
+        return comptes.inscrire(self._acces[Agent.ORCHESTRATEUR], identifiant, mot_de_passe)
+
+    def connecter(self, identifiant: str, mot_de_passe: str) -> Compte | None:
+        return comptes.connecter(self._acces[Agent.SECURITY], identifiant, mot_de_passe)
+
+    def essayer(self, nom: str) -> Compte:
+        """Compte d'un client de la démonstration, sans mot de passe.
+
+        Nouveau à chaque fois : le compteur de tentatives repart de zéro entre deux démos.
+        """
+        return self._acces[Agent.ORCHESTRATEUR].executer("creer_compte", identifiant=nom)
+
+    def demarrer(self, compte: Compte, scenario: str | None = None) -> str:
+        """Ouvre une conversation et renvoie son identifiant. Réservé aux clients."""
         return self._acces[Agent.ORCHESTRATEUR].executer(
-            "creer_conversation", nom_client=nom_client, source="demo", scenario=scenario
+            "creer_conversation", client_id=compte.client_id, scenario=scenario
         )
 
     def recevoir(
@@ -186,10 +201,16 @@ class Orchestrateur:
             self._analyser(session_id, "objection")
         return tour
 
-    def trancher(self, validation_id: str, accepte: bool) -> None:
-        """Applique la décision d'un humain. Un deuxième clic n'a aucun effet."""
+    def trancher(self, validation_id: str, accepte: bool, compte: Compte) -> None:
+        """Applique la décision d'un humain. Un deuxième clic n'a aucun effet.
+
+        La passerelle vérifie son rôle : conseiller pour un paiement, responsable pour un script.
+        """
         element = self._acces[Agent.HUMAIN].executer(
-            "trancher_validation", validation_id=validation_id, accepte=accepte
+            "trancher_validation",
+            validation_id=validation_id,
+            accepte=accepte,
+            compte_id=compte.id,
         )
         if element is None or element["type"] != "paiement":
             return  # déjà tranché, ou script de vente activé par la passerelle
@@ -223,12 +244,15 @@ class Orchestrateur:
         """Le client part sans acheter."""
         self._conclure(session_id, Etape.ABANDON)
 
-    def demander_recommandation(self) -> str:
+    def demander_recommandation(self, compte: Compte) -> str:
         """Demande une amélioration à Business Strategy. Renvoie l'identifiant du conseil.
+
+        Réservé au responsable.
 
         Rien ne change sans l'accord d'un humain. Tant qu'un script attend sa décision,
         c'est lui qui est renvoyé : un double clic n'en demande pas un deuxième.
         """
+        self._acces[Agent.HUMAIN].executer("demander_recommandation", compte_id=compte.id)
         if attente := self._script_en_attente():
             return attente
         indicateurs = financial_analyst.calculer(self._acces[Agent.ANALYST])

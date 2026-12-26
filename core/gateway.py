@@ -25,6 +25,7 @@ from core.db import connecter
 from core.schemas import (
     Agent,
     AnalyseClient,
+    Compte,
     DemandePaiement,
     Echeance,
     Etape,
@@ -35,6 +36,7 @@ from core.schemas import (
     Recommandation,
     Regle,
     ResultatPaiement,
+    Role,
     StatutPaiement,
 )
 
@@ -47,21 +49,30 @@ DROITS: dict[Agent, frozenset[str]] = {
     Agent.SECURITY: frozenset({
         "compter_tentatives", "creer_autorisation", "creer_validation",
         "bloquer_demande", "bloquer_recommandation", "creer_alerte",
+        "chercher_compte", "noter_connexion",
     }),
-    Agent.HUMAIN: frozenset({"trancher_validation"}),
-    Agent.ORCHESTRATEUR: frozenset({"creer_conversation", "changer_etape", "ecrire_message"}),
+    Agent.HUMAIN: frozenset({"trancher_validation", "demander_recommandation"}),
+    Agent.ORCHESTRATEUR: frozenset({
+        "creer_client", "creer_compte", "creer_conversation", "changer_etape", "ecrire_message",
+    }),
 }  # fmt: skip
+
+# Qui décide quoi : le conseiller ne change pas le script, le responsable n'encaisse rien.
+ROLES_VALIDATION = {"paiement": Role.CONSEILLER, "script": Role.RESPONSABLE}
 
 # Statuts qu'un paiement exécuté peut avoir
 STATUTS_FINAUX = {StatutPaiement.REUSSI, StatutPaiement.REFUSE, StatutPaiement.EN_ATTENTE}
 
 # Le journal est définitif : ni le texte des messages, ni ce qu'une analyse
 # en résume, n'y sont recopiés.
-NON_JOURNALISES = {"texte", "besoins", "motivations", "resume"}
+# Un pseudonyme ou une empreinte non plus.
+NON_JOURNALISES = {
+    "texte", "besoins", "motivations", "resume", "nom", "identifiant", "empreinte",
+}  # fmt: skip
 
 
 class ActionInterdite(Exception):
-    """L'agent n'a pas le droit de faire cette action."""
+    """L'agent, ou le compte de la personne, n'a pas le droit de faire cette action."""
 
 
 class OperationInvalide(Exception):
@@ -109,19 +120,20 @@ class Passerelle:
             if k not in NON_JOURNALISES
         }
 
-        if action not in DROITS[agent]:
+        try:
+            if action not in DROITS[agent]:
+                raise ActionInterdite(f"{agent} n'a pas le droit de faire « {action} »")
+            with self._conn:
+                self._evenement(session_id, agent, Agent.ORCHESTRATEUR, action, visibles)
+                return getattr(self, f"_{action}")(**params)
+        except ActionInterdite:
             with self._conn:
                 evenement_id = self._evenement(
                     session_id, agent, Agent.SECURITY, "action_refusee",
                     {"action": action, "parametres": visibles},
                 )  # fmt: skip
                 self._alerte(Regle.DROITS, evenement_id)
-            raise ActionInterdite(f"{agent} n'a pas le droit de faire « {action} »")
-
-        try:
-            with self._conn:
-                self._evenement(session_id, agent, Agent.ORCHESTRATEUR, action, visibles)
-                return getattr(self, f"_{action}")(**params)
+            raise
         except Exception as erreur:
             self.journaliser(
                 session_id, agent, Agent.ORCHESTRATEUR, "action_echouee",
@@ -184,6 +196,12 @@ class Passerelle:
         if paiement["statut"] == StatutPaiement.BLOQUE:
             raise OperationInvalide("demande bloquée par Security")
         return paiement
+
+    def _exiger_role(self, compte_id: str, role: Role) -> None:
+        """Le rôle est relu dans la base : celui que donne une page ne compte pas."""
+        compte = self._ligne("SELECT role FROM comptes WHERE id = ?", compte_id)
+        if compte is None or compte["role"] != role:
+            raise ActionInterdite(f"action réservée au rôle « {role} »")
 
     def _changer_statut(self, demande_id: str, statut: StatutPaiement) -> None:
         self._conn.execute(
@@ -313,8 +331,11 @@ class Passerelle:
         raison: str,
         session_id: str | None = None,
         demande_id: str | None = None,
+        compte_id: str | None = None,
     ) -> None:
         contenu = {"regle": regle, "raison": raison}
+        if compte_id is not None:
+            contenu["compte_id"] = compte_id
         if demande_id is not None:
             contenu["demande_id"] = demande_id
             paiement = self._ligne(
@@ -326,6 +347,39 @@ class Passerelle:
             session_id, Agent.SECURITY, Agent.HUMAIN, "alerte", contenu
         )
         self._alerte(regle, evenement_id)
+
+    def _chercher_compte(self, identifiant: str) -> dict | None:
+        """Contient l'empreinte du mot de passe : à comparer, jamais à afficher."""
+        compte = self._ligne(
+            "SELECT id, identifiant, role, client_id, mot_de_passe FROM comptes WHERE cle = ?",
+            identifiant.casefold(),
+        )
+        return compte and dict(compte)
+
+    def _noter_connexion(self, compte_id: str | None, juste: bool) -> bool:
+        """Compte les échecs et dit si la connexion est acceptée.
+
+        Le blocage est vérifié ici, dans la même transaction que le compteur : beaucoup
+        d'essais lancés en même temps ne donnent pas plus de chances.
+        """
+        compte = self._ligne("SELECT echecs, bloque_jusqu_a FROM comptes WHERE id = ?", compte_id)
+        if compte is None or (compte["bloque_jusqu_a"] or "") > self._maintenant():
+            return False
+        echecs, bloque_jusqu_a = 0 if juste else compte["echecs"] + 1, None
+        if echecs >= config.MAX_ECHECS:
+            echecs = 0
+            bloque_jusqu_a = (self._horloge() + config.DUREE_BLOCAGE).isoformat()
+            self._creer_alerte(
+                Regle.CONNEXION,
+                f"{config.MAX_ECHECS} mots de passe faux : compte bloqué"
+                f" {config.DUREE_BLOCAGE.seconds // 60} minutes",
+                compte_id=compte_id,
+            )
+        self._conn.execute(
+            "UPDATE comptes SET echecs = ?, bloque_jusqu_a = ? WHERE id = ?",
+            (echecs, bloque_jusqu_a, compte_id),
+        )
+        return juste
 
     # --- Payment ---
 
@@ -429,18 +483,25 @@ class Passerelle:
 
     # --- Humain ---
 
-    def _trancher_validation(self, validation_id: str, accepte: bool) -> dict | None:
+    def _demander_recommandation(self, compte_id: str) -> None:
+        """Vérifie seulement le rôle et garde la demande dans le journal."""
+        self._exiger_role(compte_id, Role.RESPONSABLE)
+
+    def _trancher_validation(
+        self, validation_id: str, accepte: bool, compte_id: str
+    ) -> dict | None:
         """Renvoie l'élément tranché, ou None s'il l'était déjà (double clic)."""
         validation = self._ligne(
             "SELECT type, element_id, decision FROM validations WHERE id = ?", validation_id
         )
         if validation is None:
             raise OperationInvalide("validation inconnue")
+        self._exiger_role(compte_id, ROLES_VALIDATION[validation["type"]])
         if validation["decision"] is not None:
             return None
         self._conn.execute(
-            "UPDATE validations SET decision = ?, tranchee_le = ? WHERE id = ?",
-            ("accepte" if accepte else "refuse", self._maintenant(), validation_id),
+            "UPDATE validations SET decision = ?, tranchee_le = ?, tranchee_par = ? WHERE id = ?",
+            ("accepte" if accepte else "refuse", self._maintenant(), compte_id, validation_id),
         )
         element_id = validation["element_id"]
         if validation["type"] == "script":
@@ -466,14 +527,42 @@ class Passerelle:
 
     # --- Orchestrateur ---
 
-    def _creer_conversation(
-        self, nom_client: str, source: str, scenario: str | None = None
-    ) -> str:
-        client_id, session_id = uuid4().hex, uuid4().hex
+    def _creer_client(self, nom: str, source: str) -> str:
+        client_id = uuid4().hex
         self._conn.execute(
-            "INSERT INTO clients (id, nom, source) VALUES (?, ?, ?)",
-            (client_id, nom_client, source),
+            "INSERT INTO clients (id, nom, source) VALUES (?, ?, ?)", (client_id, nom, source)
         )
+        return client_id
+
+    def _creer_compte(self, identifiant: str, empreinte: str | None = None) -> Compte:
+        """Crée toujours un client : aucun paramètre ne permet de choisir un autre rôle.
+
+        Sans empreinte, c'est un compte de démonstration : son nom peut servir plusieurs
+        fois, et personne ne s'y connecte avec un mot de passe.
+        """
+        cle = identifiant.casefold() if empreinte else None
+        if cle and self._ligne("SELECT 1 FROM comptes WHERE cle = ?", cle):
+            raise OperationInvalide("pseudonyme déjà pris")
+        compte = Compte(
+            id=uuid4().hex,
+            identifiant=identifiant,
+            role=Role.CLIENT,
+            client_id=self._creer_client(identifiant, "inscrit" if empreinte else "demo"),
+        )
+        self._conn.execute(
+            "INSERT INTO comptes (id, identifiant, cle, mot_de_passe, role, client_id, cree_le)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                compte.id, identifiant, cle, empreinte, compte.role, compte.client_id,
+                self._maintenant(),
+            ),
+        )  # fmt: skip
+        return compte
+
+    def _creer_conversation(self, client_id: str | None, scenario: str | None = None) -> str:
+        if self._ligne("SELECT 1 FROM clients WHERE id = ?", client_id) is None:
+            raise OperationInvalide("client inconnu")
+        session_id = uuid4().hex
         self._conn.execute(
             "INSERT INTO conversations (id, client_id, etape, version_script, scenario, debut)"
             " SELECT ?, ?, ?, version, ?, ? FROM scripts_vente WHERE statut = 'actif'",

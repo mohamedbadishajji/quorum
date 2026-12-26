@@ -33,9 +33,9 @@ SCHEMAS = {
 
 
 def repondre(p, *cles):
-    session_id = p.pour(Agent.ORCHESTRATEUR).executer(
-        "creer_conversation", nom_client="Client 1", source="demo"
-    )
+    ouvrir = p.pour(Agent.ORCHESTRATEUR).executer
+    client_id = ouvrir("creer_client", nom="Client 1", source="demo")
+    session_id = ouvrir("creer_conversation", client_id=client_id)
     return sales.repondre(p.pour(Agent.SALES), session_id, HISTORIQUE, list(cles))
 
 

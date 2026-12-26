@@ -33,6 +33,9 @@ export default function ({ parentElement }) {
   bouton.addEventListener("click", () => basculer(bouton), options);
 
   marquerLaPage();
+  // Une connexion change les liens sans toujours changer de page.
+  const veilleDuMenu = new MutationObserver(marquerLaPage);
+  veilleDuMenu.observe(document.querySelector(".st-key-menu"), { childList: true, subtree: true });
   document.addEventListener("click", quitterLaPage, { ...options, capture: true });
   if (window.matchMedia("(hover: hover) and (pointer: fine)").matches && !calme()) {
     document.addEventListener("pointermove", incliner, { ...options, passive: true });
@@ -41,6 +44,7 @@ export default function ({ parentElement }) {
   const arreter = () => {
     fin.abort();
     veille.disconnect();
+    veilleDuMenu.disconnect();
     BARRES.delete(parentElement);
   };
   BARRES.set(parentElement, arreter);

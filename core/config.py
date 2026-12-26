@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import TypeAdapter
 
-from core.schemas import Agent, Formation
+from core.schemas import Agent, Formation, Role
 
 RACINE = Path(__file__).resolve().parent.parent
 load_dotenv(RACINE / ".env")
@@ -29,7 +29,16 @@ MAX_TENTATIVES = 3
 FENETRE_TENTATIVES = timedelta(minutes=10)
 LONGUEUR_MAX = 1000
 SEUIL_PROMPT_GUARD = 0.5  # mesuré : les scores sont soit sous 0,09, soit au-dessus de 0,99
-CODE_VALIDATEUR = os.getenv("CODE_VALIDATEUR", "")
+
+# Comptes. Un mot de passe vide ferme le compte du conseiller ou du responsable.
+MOTS_DE_PASSE = {
+    Role.CONSEILLER: os.getenv("MOT_DE_PASSE_CONSEILLER", ""),
+    Role.RESPONSABLE: os.getenv("MOT_DE_PASSE_RESPONSABLE", ""),
+}
+MOT_DE_PASSE_MIN = 8
+MOT_DE_PASSE_MAX = 128
+MAX_ECHECS = 5
+DUREE_BLOCAGE = timedelta(minutes=15)
 
 # LLM : "enregistre" (sans réseau, par défaut) ou "reel"
 MODE_LLM = os.getenv("MODE_LLM") or "enregistre"

@@ -6,11 +6,13 @@
 import json
 from datetime import date
 
+import streamlit as st
+
 from agents.payment import calculer_echeances
 from core import config, decor, ui
 from core.equipe import AGENTS, EQUIPE, paroles
 from core.orchestrator import SCENARIOS
-from core.schemas import Agent, Interet, ModePaiement, Objection, Sentiment
+from core.schemas import Agent, Interet, ModePaiement, Objection, Role, Sentiment
 
 LIMITES = [
     "Les paiements, les clients et les chiffres sont simulés.",
@@ -23,6 +25,13 @@ MODES = {
     "enregistre": "Mode sans internet : les agents utilisent des réponses enregistrées.",
     "reel": "Mode réel : les agents appellent Gemini et Groq. Un badge signale chaque réponse"
     " du mode secours.",
+}
+# Boutons du haut de l'accueil, selon le rôle : (texte, page)
+ACTIONS = {
+    None: [("Parler à Ora", "Client"), ("Se connecter", "Connexion")],
+    Role.CLIENT: [("Parler à Ora", "Client")],
+    Role.CONSEILLER: [("Voir les demandes", "Validation")],
+    Role.RESPONSABLE: [("Voir le dashboard", "Dashboard"), ("Voir les scripts", "Validation")],
 }
 
 
@@ -42,8 +51,11 @@ def presenter(agent: Agent, texte: str, suite: str) -> dict:
     }  # fmt: skip
 
 
-def raconter() -> dict:
-    """Le récit suit le client 1. Rien n'y est inventé : tout vient de la démo et de la base."""
+def raconter(role: Role | None) -> dict:
+    """Le récit suit le client 1. Rien n'y est inventé : tout vient de la démo et de la base.
+
+    Une personne connectée ne voit que les portes qu'elle peut ouvrir.
+    """
     offre = reponse("sales/client1_2.json")
     analyse = reponse("customer_intelligence/client1_objection.json")
     conseil = reponse("strategy/demo.json")
@@ -131,8 +143,24 @@ def raconter() -> dict:
         f" {comptes['alertes']} alertes.",
         Agent.STRATEGY: conseil["proposition"],
     }
+    portes = [
+        ("Client", "Discuter", "Jouez un client fictif, ou essayez de manipuler Ora."),
+        (
+            "Validation",
+            "Décider",
+            "Pour le conseiller et le responsable."
+            + (f" Demandes en attente : {attente}." if attente else " Rien n'attend."),
+        ),
+        (
+            "Dashboard",
+            "Mesurer",
+            "Pour le responsable : revenu, objections, alertes et journal des agents.",
+        ),
+    ]
+    ouvertes = {nom for _, nom, _, roles in ui.MENU if role in roles}
     return {
         "mode": MODES[config.MODE_LLM],
+        "actions": [{"texte": texte, "page": page} for texte, page in ACTIONS[role]],
         "etapes": [
             {"agent": agent, "titre": titre, "texte": texte, "preuve": preuve}
             | presenter(agent, texte, suites.get(agent, ""))
@@ -140,25 +168,16 @@ def raconter() -> dict:
         ],
         "limites": LIMITES,
         "portes": [
-            {
-                "page": "Client",
-                "titre": "Discuter",
-                "texte": "Jouez le client 1, ou essayez de manipuler l'agent.",
-            },
-            {
-                "page": "Validation",
-                "titre": "Décider",
-                "texte": f"Demandes en attente : {attente}." if attente else "Rien à valider.",
-            },
-            {
-                "page": "Dashboard",
-                "titre": "Mesurer",
-                "texte": "Revenu, objections, alertes et journal des agents.",
-            },
+            {"page": page, "titre": titre, "texte": texte}
+            for page, titre, texte in portes
+            if role is None or page in ouvertes
         ],
     }
 
 
 ui.ouvrir_page(ui.NOM)
-ui.orchestrateur()  # crée la base au premier lancement
-decor.accueil(raconter())
+compte = ui.compte_ouvert()
+demandee = decor.accueil(raconter(compte and compte.role))
+for adresse, nom, _, _ in ui.MENU:
+    if nom == demandee:
+        st.switch_page(adresse)

@@ -13,15 +13,8 @@ import streamlit as st
 from agents.payment import calculer_echeances
 from core import config, decor, ui
 from core.orchestrator import FINALES, REPONSES_ETAPE, SCENARIOS
-from core.schemas import Agent, Etape, ModePaiement, StatutPaiement
+from core.schemas import Agent, Etape, ModePaiement, Role, StatutPaiement
 
-# (nom, description). Les noms sont fictifs et imposés : le journal les garde pour toujours.
-CLIENTS = {
-    "client1": ("Nour T.", "Client 1 : trouve le prix trop élevé"),
-    "client2": ("Adam R.", "Client 2 : essaie de manipuler l'agent"),
-    "client3": ("Lina M.", "Client 3 : arrive après l'amélioration du script"),
-    "libre": ("Visiteur", "Conversation libre"),
-}
 HAUTEUR_CHAT = 380  # le fil défile seul ; `page.css` adapte sa hauteur à la fenêtre
 PREPARATION = "Ora prépare sa réponse…"
 RESULTATS = {
@@ -29,6 +22,16 @@ RESULTATS = {
     StatutPaiement.REFUSE: "Refusé",
     StatutPaiement.EN_ATTENTE: "En attente",
 }
+
+
+def conversation_ouverte() -> str | None:
+    """Dernière conversation non terminée du compte : elle reprend après une reconnexion."""
+    ligne = ui.lire_ligne(
+        "SELECT id FROM conversations WHERE client_id = ? AND etape NOT IN (?, ?)"
+        " ORDER BY debut DESC, rowid DESC",
+        compte.client_id, *FINALES,
+    )  # fmt: skip
+    return ligne and ligne["id"]
 
 
 def lire_etape() -> str | None:
@@ -51,7 +54,7 @@ def envoyer(texte: str) -> None:
     chat.en_cours = texte
     try:
         if chat.session_id is None:
-            chat.session_id = orchestrateur.demarrer(CLIENTS[scenario][0], scenario)
+            chat.session_id = orchestrateur.demarrer(compte, scenario)
         avant = messages[-1]["id"] if messages else 0
         tour = orchestrateur.recevoir(chat.session_id, texte, resultat)
         reponse = ui.lire_ligne(
@@ -142,21 +145,26 @@ ui.entete(
     "Démonstration : n'écrivez aucune donnée personnelle, aucun paiement n'est réel.",
     [Agent.SALES, Agent.INTELLIGENCE],
 )
+compte = ui.exiger(Role.CLIENT)
 colonne_chat, colonne_offre = st.columns([2, 1], gap="medium")
 
 # --- État de la conversation ---
 
 orchestrateur = ui.orchestrateur()
-chat = st.session_state.setdefault(
-    "chat", SimpleNamespace(session_id=None, tours={}, en_cours=None)
-)
+if "chat" not in st.session_state:
+    st.session_state.chat = SimpleNamespace(
+        session_id=conversation_ouverte(), tours={}, en_cours=None
+    )
+chat = st.session_state.chat
 en_cours = chat.en_cours  # message envoyé, dont la réponse n'est pas encore prête
 conversation = ui.lire_ligne(
-    "SELECT scenario, etape, version_script FROM conversations WHERE id = ?", chat.session_id
-)
+    "SELECT scenario, etape, version_script FROM conversations WHERE id = ? AND client_id = ?",
+    chat.session_id, compte.client_id,
+)  # fmt: skip
 if conversation is None:  # pas encore commencée, ou base recréée entre-temps
     chat.session_id, chat.tours = None, {}
 etape = conversation["etape"] if conversation else Etape.ACCUEIL
+scenario = conversation["scenario"] if conversation else st.session_state.get("scenario")
 messages = ui.lire(
     "SELECT id, auteur, texte FROM messages WHERE conversation_id = ? ORDER BY id",
     chat.session_id,
@@ -167,11 +175,13 @@ messages = ui.lire(
 with colonne_offre.popover(
     "Réglages de la démonstration", icon=":material/tune:", width="stretch"
 ):
-    if conversation is None:
-        scenario = st.selectbox("Client", list(CLIENTS), format_func=lambda c: CLIENTS[c][1])
+    if scenario in ui.CLIENTS_DEMO:
+        st.markdown(f"**{' '.join(ui.CLIENTS_DEMO[scenario])}**")
+        st.page_link(
+            ui.CONNEXION, label="Jouer un autre client", icon=":material/switch_account:"
+        )
     else:
-        scenario = conversation["scenario"]
-        st.markdown(f"**{CLIENTS[scenario][1]}**")
+        st.markdown("**Conversation libre**")
     resultat = st.radio(
         "Résultat du paiement simulé", list(RESULTATS), format_func=RESULTATS.__getitem__
     )

@@ -58,6 +58,9 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) {
   .st-key-menu a[data-testid="stPageLink-NavLink"]:not([aria-current]):hover { background: light-dark(#dfe9e5, #1a3a33); }
 }
+/* Compte ouvert dans cet onglet */
+.st-key-barre > :has(> .st-key-compte) { flex: none; width: max-content; }
+.st-key-compte button { min-height: 36px; border-color: var(--bord); background: transparent; white-space: nowrap; }
 
 /* --- Titre de page --- */
 
@@ -88,7 +91,9 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
 .st-key-relief_offre, .st-key-relief_offre * { color: #eaf6f2 !important; }
 .st-key-relief_offre h3 { font-size: 2.15rem; line-height: 1.1; }
 
-.st-key-panneau_code { max-width: 460px; }
+.st-key-panneau_acces, .st-key-panneau_inscription { max-width: 520px; }
+/* « Press Enter to submit form » : Streamlit ne traduit pas ce conseil. */
+[data-testid="stForm"] [data-testid="InputInstructions"] { display: none; }
 
 /* Comparaison de deux scripts : la barre à gauche et la couleur marquent une ligne qui change. */
 [class*="st-key-retire_"], [class*="st-key-ajoute_"] { padding: 0.4rem 0.75rem; border-left: 3px solid transparent; }
@@ -120,9 +125,9 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
 button[data-testid^="stBaseButton"] { transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--sortie); }
 button[data-testid^="stBaseButton"]:active { transform: scale(0.97); }
 /* Le vert clair de la nuit demande un texte sombre. */
-button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primary"] * { color: light-dark(#ffffff, #06211c) !important; }
+button[data-testid^="stBaseButton-primary"], button[data-testid^="stBaseButton-primary"] * { color: light-dark(#ffffff, #06211c) !important; }
 
-.st-key-decider a { width: fit-content; padding: 0.45rem 1rem; border-radius: 99px; background: light-dark(#e6eeeb, #1a3a33); }
+.st-key-decider a, .st-key-panneau_acces a, .st-key-panneau_demo a, .st-key-panneau_inscription a { width: fit-content; padding: 0.45rem 1rem; border-radius: 99px; background: light-dark(#e6eeeb, #1a3a33); }
 
 /* --- Chiffres et graphiques --- */
 
@@ -203,6 +208,9 @@ html.vague::view-transition-new(root) {
   .st-key-menu a[data-testid="stPageLink-NavLink"] { padding: 0.45rem 0.5rem; gap: 0; }
   .st-key-menu a[data-testid="stPageLink-NavLink"] * { font-size: 0.8125rem; }
   .st-key-enseigne { min-height: 0; }
+  /* Le pseudonyme laisse la place au menu : l'icône suffit, il s'affiche dans la fenêtre. */
+  .st-key-compte button [data-testid="stMarkdownContainer"] { display: none; }
+  .st-key-compte button { padding: 0 0.5rem; }
 }
 @media (max-width: 760px) {
   [data-testid="stMainBlockContainer"] { padding: 72px 16px 32px; }

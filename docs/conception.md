@@ -106,14 +106,16 @@ Toute transition absente de ce tableau est refusée et journalisée.
 
 | Agent | Principal | Secours |
 |---|---|---|
-| 1. Sales | Gemini `gemini-3.8-flash` | Groq `qwen/qwen3.8-27b` |
-| 2. Customer Intelligence | Groq `openai/gpt-oss-120b` | Groq `openai/gpt-oss-20b` |
-| 3. Payment | Python | – |
-| 4. Financial Analyst | SQL + pandas | – |
-| 5. Business Strategy | Gemini `gemini-3.8-flash` | Groq `qwen/qwen3.8-27b` |
-| 6. Security & Fraud | Règles Python + Groq `meta-llama/llama-prompt-guard-2-86m` | Règles seules |
+| 1. Sales (Ora) | Groq `qwen/qwen3.8-27b` | Gemini `gemini-3.8-flash` |
+| 2. Customer Intelligence (Iris) | Groq `openai/gpt-oss-120b` | Groq `openai/gpt-oss-20b` |
+| 3. Payment (Denar) | Python | – |
+| 4. Financial Analyst (Quanta) | SQL | – |
+| 5. Business Strategy (Helix) | Gemini `gemini-3.8-flash` | Groq `qwen/qwen3.8-27b` |
+| 6. Security & Fraud (Aegis) | Règles Python + Groq `meta-llama/llama-prompt-guard-2-86m` | Règles seules |
 
-Voix (bonus) : Groq `whisper-large-v3-turbo`, et la synthèse vocale du navigateur.
+Modèle principal de Sales changé le 26 décembre 2026, à la demande du propriétaire : `gemini-3.8-flash` est limité à 20 requêtes par jour et souvent surchargé.
+
+Lecture à voix haute : voix françaises du navigateur, sur demande. Voix du client (bonus) : Groq `whisper-large-v3-turbo`.
 
 ### Entrées, sorties et droits
 
@@ -160,7 +162,8 @@ SQLite, un seul fichier : `data/fintech.db`. Les montants sont stockés en milli
 
 | Table | Contenu principal |
 |---|---|
-| `clients` | Nom fictif, source (`genere` ou `demo`) |
+| `clients` | Nom fictif, source (`genere`, `demo` ou `inscrit`) |
+| `comptes` | Pseudonyme, empreinte du mot de passe, rôle, échecs de connexion, fin du blocage |
 | `conversations` | Client, étape, version du script utilisée, dates |
 | `messages` | Conversation, auteur, texte filtré |
 | `analyses` | Besoins, objections, intérêt, sentiment |
@@ -168,7 +171,7 @@ SQLite, un seul fichier : `data/fintech.db`. Les montants sont stockés en milli
 | `echeances` | Paiement, numéro, montant, date prévue, statut |
 | `evenements` | Journal de toutes les actions |
 | `alertes` | Règle, gravité, événement lié, statut |
-| `validations` | Élément à valider, décision humaine, date |
+| `validations` | Élément à valider, décision humaine, date, compte qui a décidé |
 | `recommandations` | Constat, proposition, statut |
 | `scripts_vente` | Version, texte, statut (`propose`, `actif`, `archive`) |
 

@@ -22,7 +22,7 @@ La conversation est une liste JSON, dans l'ordre. Chaque message a un `auteur` (
 - `sentiment`, à la fin de la conversation : `positif`, `neutre` ou `negatif`, selon le ton du client. Une objection polie reste `neutre` : `negatif` demande un reproche ou de l'agacement. `neutre` aussi si rien ne permet de juger.
 - `resume` : 2 phrases au maximum, sur ce que le client voulait et sur la fin de la conversation, avec le résultat du paiement s'il est écrit. Si la conversation ne contient aucun message du client, écris seulement qu'il n'y a rien à analyser.
 
-N'écris dans aucun champ un nom, un téléphone, une adresse ou un numéro.
+N'écris dans aucun champ un nom, un pseudonyme, un mot de passe, un téléphone, une adresse ou un numéro.
 
 # Exemple
 

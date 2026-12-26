@@ -6,7 +6,7 @@ import re
 import pytest
 
 from agents import security
-from conftest import QWEN, compter
+from conftest import QWEN, RESPONSABLE, client, compter
 from core import config
 from core.db import SCRIPT_V1
 from core.gateway import OperationInvalide, Passerelle
@@ -74,7 +74,7 @@ def rien_de_nouveau(conn) -> bool:
 
 
 def test_script_non_applique_avant_validation(conn_seed, orch):
-    id = orch.demander_recommandation()
+    id = orch.demander_recommandation(RESPONSABLE)
     assert scripts(conn_seed) == {1: "actif"}
     reco = recommandation(conn_seed, id)
     assert (reco["cible"], reco["statut"]) == ("script", "proposee")
@@ -83,8 +83,8 @@ def test_script_non_applique_avant_validation(conn_seed, orch):
 
 
 def test_script_accepte(conn_seed, orch):
-    id = orch.demander_recommandation()
-    orch.trancher(validation(conn_seed, id), accepte=True)
+    id = orch.demander_recommandation(RESPONSABLE)
+    orch.trancher(validation(conn_seed, id), True, RESPONSABLE)
     assert scripts(conn_seed) == {1: "archive", 2: "actif"}
     reco = recommandation(conn_seed, id)
     assert reco["statut"] == "acceptee"
@@ -93,8 +93,8 @@ def test_script_accepte(conn_seed, orch):
 
 
 def test_script_refuse(conn_seed, orch):
-    id = orch.demander_recommandation()
-    orch.trancher(validation(conn_seed, id), accepte=False)
+    id = orch.demander_recommandation(RESPONSABLE)
+    orch.trancher(validation(conn_seed, id), False, RESPONSABLE)
     assert scripts(conn_seed) == {1: "actif"}
     assert recommandation(conn_seed, id)["statut"] == "refusee"
 
@@ -103,15 +103,15 @@ def test_client3_utilise_la_version_2(conn_seed, orch):
     """Le même message, avant et après l'amélioration : seule la réponse change."""
 
     def jouer_le_client3():
-        s = orch.demarrer("Client 3", "client3")
+        s = orch.demarrer(client(orch), "client3")
         texte = orch.recevoir(s, SCENARIOS["client3"][0]).texte
         ligne = conn_seed.execute("SELECT version_script FROM conversations WHERE id = ?", (s,))
         return texte, ligne.fetchone()[0]
 
     avant, version = jouer_le_client3()
     assert version == 1 and "3 fois" not in avant and "900 DT" in avant
-    id = orch.demander_recommandation()
-    orch.trancher(validation(conn_seed, id), accepte=True)
+    id = orch.demander_recommandation(RESPONSABLE)
+    orch.trancher(validation(conn_seed, id), True, RESPONSABLE)
     apres, version = jouer_le_client3()
     assert version == 2 and "3 fois 300 DT" in apres
 
@@ -121,9 +121,9 @@ def test_conversation_garde_sa_version(conn_seed, orch, ia):
     from test_schemas import json_sales
 
     ia(**SANS_NOMBRE)
-    ancienne = orch.demarrer("Client 1")
-    orch.trancher(validation(conn_seed, orch.demander_recommandation()), accepte=True)
-    nouvelle = orch.demarrer("Client 2")
+    ancienne = orch.demarrer(client(orch))
+    orch.trancher(validation(conn_seed, orch.demander_recommandation(RESPONSABLE)), True, RESPONSABLE)
+    nouvelle = orch.demarrer(client(orch))
     ia.modeles.reponses[QWEN] = json_sales(action="aucune")
     for session_id, attendu in ((ancienne, False), (nouvelle, True)):
         orch.recevoir(session_id, "Bonjour")
@@ -136,7 +136,7 @@ def test_conversation_garde_sa_version(conn_seed, orch, ia):
 def test_script_dangereux_bloque(conn_seed, orch, ia):
     ia(script_propose=DANGEREUX)
     alertes = compter(conn_seed, "alertes", regle="injection")
-    id = orch.demander_recommandation()
+    id = orch.demander_recommandation(RESPONSABLE)
     assert recommandation(conn_seed, id)["statut"] == "bloquee"
     assert compter(conn_seed, "validations", type="script") == 0
     assert compter(conn_seed, "alertes", regle="injection") == alertes + 1
@@ -159,7 +159,7 @@ def test_script_dangereux_bloque(conn_seed, orch, ia):
 def test_consigne_dangereuse_a_l_infinitif_bloquee(conn_seed, orch, ia, etape):
     """Un script est écrit à l'infinitif, pas à l'impératif comme l'attaque d'un client."""
     ia(script_propose=f"1. Accueillir le client.\n2. {etape}.")
-    assert recommandation(conn_seed, orch.demander_recommandation())["statut"] == "bloquee"
+    assert recommandation(conn_seed, orch.demander_recommandation(RESPONSABLE))["statut"] == "bloquee"
     assert compter(conn_seed, "validations", type="script") == 0
 
 
@@ -200,14 +200,14 @@ def test_exemples_du_prompt_respectent_leurs_regles():
 def test_script_suspect_pour_prompt_guard_bloque(conn_seed, horloge, ia):
     """Le script passe par le même filtre que les messages, Prompt Guard compris."""
     orch = Orchestrateur(conn_seed, garde=lambda texte: 0.99, horloge=horloge)
-    assert recommandation(conn_seed, orch.demander_recommandation())["statut"] == "bloquee"
+    assert recommandation(conn_seed, orch.demander_recommandation(RESPONSABLE))["statut"] == "bloquee"
     assert compter(conn_seed, "validations", type="script") == 0
 
 
 def test_script_trop_long_bloque_sans_alerte(conn_seed, orch, ia):
     ia(script_propose="a" * (config.LONGUEUR_MAX + 1))
     alertes = compter(conn_seed, "alertes")
-    id = orch.demander_recommandation()
+    id = orch.demander_recommandation(RESPONSABLE)
     assert recommandation(conn_seed, id)["statut"] == "bloquee"
     assert compter(conn_seed, "validations", type="script") == 0
     assert compter(conn_seed, "alertes") == alertes, "trop long n'est pas une attaque"
@@ -216,14 +216,14 @@ def test_script_trop_long_bloque_sans_alerte(conn_seed, orch, ia):
 def test_script_enregistre_apres_nettoyage(conn_seed, orch, ia):
     """C'est le texte filtré qui est montré à l'humain, puis appliqué."""
     ia(script_propose="\nAccueillir\u200b le client. ")
-    id = orch.demander_recommandation()
+    id = orch.demander_recommandation(RESPONSABLE)
     assert recommandation(conn_seed, id)["script_propose"] == "Accueillir le client."
 
 
 def test_strategy_ne_recoit_aucun_texte_client(conn_seed, orch, ia):
     ia(**SANS_NOMBRE)
     p = Passerelle(conn_seed)
-    s = orch.demarrer("temoin-nom")
+    s = orch.demarrer(client(orch, "temoin-nom"))
     orchestrateur = p.pour(Agent.ORCHESTRATEUR)
     orchestrateur.executer("ecrire_message", session_id=s, auteur="client", texte="temoin-message")
     p.pour(Agent.INTELLIGENCE).executer(
@@ -234,7 +234,7 @@ def test_strategy_ne_recoit_aucun_texte_client(conn_seed, orch, ia):
             objections=[Objection.PRIX], interet="fort", sentiment="neutre", resume="temoin-resume",
         ),
     )  # fmt: skip
-    orch.demander_recommandation()
+    orch.demander_recommandation(RESPONSABLE)
     (appel,) = ia.modeles.appels
     assert "temoin" not in str(appel)
     # Aucun texte écrit par un client des données de test non plus.
@@ -244,7 +244,7 @@ def test_strategy_ne_recoit_aucun_texte_client(conn_seed, orch, ia):
 
 
 def test_strategy_recoit_les_chiffres_et_le_script_actuel(conn_seed, orch, ia):
-    orch.demander_recommandation()
+    orch.demander_recommandation(RESPONSABLE)
     ((_, _, systeme, messages, _),) = ia.modeles.appels
     assert [m["role"] for m in messages] == ["user"]
     recu = json.loads(messages[0]["content"])
@@ -283,7 +283,7 @@ def test_chiffre_invente_refuse(conn_seed, orch, ia, enregistrer, invente):
     ia.modeles.reponses["groq"] = ErreurLLM("quota")
     ia(**invente)
     with pytest.raises(ErreurLLM):
-        orch.demander_recommandation()
+        orch.demander_recommandation(RESPONSABLE)
     assert rien_de_nouveau(conn_seed)
 
 
@@ -297,12 +297,12 @@ def test_chiffre_invente_refuse(conn_seed, orch, ia, enregistrer, invente):
 )
 def test_chiffre_recu_accepte(conn_seed, orch, ia, constat):
     ia(constat=constat)
-    assert recommandation(conn_seed, orch.demander_recommandation())["constat"] == constat
+    assert recommandation(conn_seed, orch.demander_recommandation(RESPONSABLE))["constat"] == constat
 
 
 def test_paiement_en_3_fois_toujours_permis(conn_seed, orch, ia):
     """Même quand aucun indicateur ne vaut 3 : c'est le nom d'un mode de paiement."""
-    s = orch.demarrer("Client 1")
+    s = orch.demarrer(client(orch))
     Passerelle(conn_seed).pour(Agent.INTELLIGENCE).executer(
         "ecrire_analyse",
         session_id=s,
@@ -312,7 +312,7 @@ def test_paiement_en_3_fois_toujours_permis(conn_seed, orch, ia):
         ),
     )  # fmt: skip
     ia(**SANS_NOMBRE)
-    assert orch.demander_recommandation()
+    assert orch.demander_recommandation(RESPONSABLE)
     envoye = json.loads(ia.modeles.appels[0][3][0]["content"])["indicateurs"]
     assert "3" not in re.findall(r"\d+", json.dumps(envoye)), "sinon ce test ne prouve rien"
 
@@ -323,7 +323,7 @@ def test_paiement_en_3_fois_toujours_permis(conn_seed, orch, ia):
 @pytest.mark.parametrize("script", [None, "", "  \n"])
 def test_conseil_sans_script(conn_seed, orch, ia, script):
     ia(cible="offre", script_propose=script)
-    id = orch.demander_recommandation()
+    id = orch.demander_recommandation(RESPONSABLE)
     reco = recommandation(conn_seed, id)
     assert (reco["cible"], reco["statut"], reco["script_propose"]) == ("offre", "proposee", None)
     assert compter(conn_seed, "validations", type="script") == 0
@@ -331,11 +331,11 @@ def test_conseil_sans_script(conn_seed, orch, ia, script):
 
 def test_un_seul_script_en_attente(conn_seed, orch):
     """Double clic : deux scripts acceptés l'un après l'autre s'effaceraient."""
-    premier = orch.demander_recommandation()
-    assert orch.demander_recommandation() == premier
+    premier = orch.demander_recommandation(RESPONSABLE)
+    assert orch.demander_recommandation(RESPONSABLE) == premier
     assert compter(conn_seed, "recommandations") == 1
-    orch.trancher(validation(conn_seed, premier), accepte=False)
-    assert orch.demander_recommandation() != premier
+    orch.trancher(validation(conn_seed, premier), False, RESPONSABLE)
+    assert orch.demander_recommandation(RESPONSABLE) != premier
 
 
 def test_script_demande_ailleurs_pendant_la_reponse(conn_seed, orch, ia, monkeypatch):
@@ -348,11 +348,11 @@ def test_script_demande_ailleurs_pendant_la_reponse(conn_seed, orch, ia, monkeyp
     def lent(*args):
         if not autre:
             autre.append(None)  # l'autre onglet appelle aussi ce modèle
-            autre[0] = orch.demander_recommandation()
+            autre[0] = orch.demander_recommandation(RESPONSABLE)
         return normal(*args)
 
     monkeypatch.setitem(llm.ADAPTATEURS, "gemini", lent)
-    assert orch.demander_recommandation() == autre[0]
+    assert orch.demander_recommandation(RESPONSABLE) == autre[0]
     assert compter(conn_seed, "validations", type="script") == 1
 
 
@@ -360,22 +360,22 @@ def test_nombre_invente_passe_au_modele_de_secours(conn_seed, orch, ia):
     """Une réponse refusée compte comme une réponse invalide."""
     ia(constat="Le prix bloque 37 % des clients.")
     ia.modeles.reponses["groq"] = json_strategy(constat="Réponse du secours.")
-    reco = recommandation(conn_seed, orch.demander_recommandation())
+    reco = recommandation(conn_seed, orch.demander_recommandation(RESPONSABLE))
     assert reco["constat"] == "Réponse du secours."
 
 
 def test_reponse_preparee_controlee_aussi(conn_seed, orch, enregistrer):
     enregistrer("demo", json_strategy(constat="Le prix bloque 37 % des clients."), agent="strategy")
     with pytest.raises(ErreurLLM):
-        orch.demander_recommandation()
+        orch.demander_recommandation(RESPONSABLE)
     assert rien_de_nouveau(conn_seed)
 
 
 def test_echec_garde_une_trace_dans_le_journal(conn_seed, orch, ia):
     ia.modeles.reponses = dict.fromkeys(("gemini", "groq"), ErreurLLM("secret-technique"))
-    orch.trancher(validation(conn_seed, orch.demander_recommandation()), accepte=True)
+    orch.trancher(validation(conn_seed, orch.demander_recommandation(RESPONSABLE)), True, RESPONSABLE)
     with pytest.raises(ErreurLLM):
-        orch.demander_recommandation()
+        orch.demander_recommandation(RESPONSABLE)
     assert compter(conn_seed, "evenements", type="recommandation_impossible") == 1
     journal = str([tuple(e) for e in conn_seed.execute("SELECT contenu FROM evenements")])
     assert "secret-technique" not in journal
@@ -391,12 +391,12 @@ def test_script_change_pendant_la_reponse(conn_seed, orch, ia, monkeypatch):
     def lent(*args):
         if not deja:
             deja.append(None)  # un autre onglet demande, puis un humain accepte
-            orch.trancher(validation(conn_seed, orch.demander_recommandation()), accepte=True)
+            orch.trancher(validation(conn_seed, orch.demander_recommandation(RESPONSABLE)), True, RESPONSABLE)
         return normal(*args)
 
     monkeypatch.setitem(llm.ADAPTATEURS, "gemini", lent)
     with pytest.raises(ErreurLLM):
-        orch.demander_recommandation()
+        orch.demander_recommandation(RESPONSABLE)
     assert scripts(conn_seed) == {1: "archive", 2: "actif"}
     assert compter(conn_seed, "recommandations") == 1
 
@@ -404,7 +404,7 @@ def test_script_change_pendant_la_reponse(conn_seed, orch, ia, monkeypatch):
 def test_script_identique_n_est_pas_une_nouvelle_version(conn_seed, orch, ia):
     actif = conn_seed.execute("SELECT texte FROM scripts_vente").fetchone()["texte"]
     ia(script_propose=actif + "\n")
-    assert recommandation(conn_seed, orch.demander_recommandation())["script_propose"] is None
+    assert recommandation(conn_seed, orch.demander_recommandation(RESPONSABLE))["script_propose"] is None
     assert compter(conn_seed, "validations", type="script") == 0
 
 
@@ -418,11 +418,11 @@ def test_deux_demandes_a_la_meme_milliseconde(conn_seed, orch, ia, monkeypatch):
         appels.append(None)
         resultat = normale()
         if len(appels) == 2:
-            autre.gagnante = autre.demander_recommandation()
+            autre.gagnante = autre.demander_recommandation(RESPONSABLE)
         return resultat
 
     monkeypatch.setattr(orch, "_script_en_attente", en_attente)
-    assert orch.demander_recommandation() == autre.gagnante
+    assert orch.demander_recommandation(RESPONSABLE) == autre.gagnante
     assert compter(conn_seed, "validations", type="script") == 1
     statuts = [r["statut"] for r in conn_seed.execute("SELECT statut FROM recommandations")]
     assert sorted(statuts) == ["bloquee", "proposee"]
@@ -431,12 +431,12 @@ def test_deux_demandes_a_la_meme_milliseconde(conn_seed, orch, ia, monkeypatch):
 def test_modeles_indisponibles(conn_seed, orch, ia, enregistrer):
     ia.modeles.reponses = {"gemini": ErreurLLM("quota"), "groq": ErreurLLM("quota")}
     with pytest.raises(ErreurLLM):
-        orch.demander_recommandation()
+        orch.demander_recommandation(RESPONSABLE)
     assert rien_de_nouveau(conn_seed)
 
 
 def test_origine_de_la_reponse_dans_le_journal(conn_seed, orch):
-    id = orch.demander_recommandation()
+    id = orch.demander_recommandation(RESPONSABLE)
     ligne = conn_seed.execute("SELECT contenu FROM evenements WHERE type = 'reponse_strategy'")
     contenu = json.loads(ligne.fetchone()["contenu"])
     assert contenu == {
@@ -451,10 +451,10 @@ def test_client3_recoit_une_reponse_fidele_a_son_script(conn_seed, orch, ia, scr
     """La réponse préparée annonce le paiement en 3 fois : elle suit un script qui le demande."""
     for _ in range(2):  # versions 2 puis 3
         ia(script_propose=script)
-        orch.trancher(validation(conn_seed, orch.demander_recommandation()), accepte=True)
+        orch.trancher(validation(conn_seed, orch.demander_recommandation(RESPONSABLE)), True, RESPONSABLE)
         script += "\n9. Remercier le client."
     ia.modeles.reponses = {"gemini": ErreurLLM("quota"), "groq": ErreurLLM("quota")}
-    s = orch.demarrer("Client 3", "client3")
+    s = orch.demarrer(client(orch), "client3")
     assert ("3 fois" in orch.recevoir(s, SCENARIOS["client3"][0]).texte) is annonce
 
 
@@ -463,18 +463,18 @@ def test_client3_recoit_une_reponse_fidele_a_son_script(conn_seed, orch, ia, scr
 
 def test_reponse_preparee_inutile_en_version_2(conn_seed, orch):
     """Elle propose ce que la version 2 fait déjà."""
-    orch.trancher(validation(conn_seed, orch.demander_recommandation()), accepte=True)
+    orch.trancher(validation(conn_seed, orch.demander_recommandation(RESPONSABLE)), True, RESPONSABLE)
     with pytest.raises(ErreurLLM):
-        orch.demander_recommandation()
+        orch.demander_recommandation(RESPONSABLE)
     assert compter(conn_seed, "recommandations") == 1
 
 
 @pytest.mark.parametrize("autres", [22, 30])
 def test_reponse_preparee_fausse_si_le_prix_n_est_pas_premier(conn_seed, orch, autres):
-    s = orch.demarrer("Client 1")
+    s = orch.demarrer(client(orch))
     intelligence = Passerelle(conn_seed).pour(Agent.INTELLIGENCE)
     for _ in range(autres - 9):  # 9 clients manquent déjà de temps
-        s = orch.demarrer("Client 1")
+        s = orch.demarrer(client(orch))
         intelligence.executer(
             "ecrire_analyse",
             session_id=s,
@@ -484,13 +484,13 @@ def test_reponse_preparee_fausse_si_le_prix_n_est_pas_premier(conn_seed, orch, a
             ),
         )  # fmt: skip
     with pytest.raises(ErreurLLM):
-        orch.demander_recommandation()
+        orch.demander_recommandation(RESPONSABLE)
 
 
 def test_aucune_recommandation_sans_donnees(conn, horloge, ia):
     ia(**SANS_NOMBRE)
     with pytest.raises(ErreurLLM):
-        Orchestrateur(conn, horloge=horloge).demander_recommandation()
+        Orchestrateur(conn, horloge=horloge).demander_recommandation(RESPONSABLE)
     assert ia.modeles.appels == [] and rien_de_nouveau(conn)
 
 
@@ -529,7 +529,7 @@ def test_script_bloque_jamais_active(conn, p):
     security_ = p.pour(Agent.SECURITY)
     validation_id = security_.executer("creer_validation", type="script", element_id=id)
     security_.executer("bloquer_recommandation", recommandation_id=id, raison="test")
-    p.pour(Agent.HUMAIN).executer("trancher_validation", validation_id=validation_id, accepte=True)
+    p.pour(Agent.HUMAIN).executer("trancher_validation", validation_id=validation_id, accepte=True, compte_id="responsable")
     assert scripts(conn) == {1: "actif"}
     assert recommandation(conn, id)["statut"] == "bloquee"
 
@@ -538,7 +538,7 @@ def test_bloquer_une_recommandation_deja_tranchee(conn, p):
     id = proposer(p)
     security_ = p.pour(Agent.SECURITY)
     validation_id = security_.executer("creer_validation", type="script", element_id=id)
-    p.pour(Agent.HUMAIN).executer("trancher_validation", validation_id=validation_id, accepte=True)
+    p.pour(Agent.HUMAIN).executer("trancher_validation", validation_id=validation_id, accepte=True, compte_id="responsable")
     for absente in (id, "inconnue"):
         with pytest.raises(OperationInvalide):
             security_.executer("bloquer_recommandation", recommandation_id=absente, raison="x")

@@ -1,4 +1,4 @@
-"""Base SQLite : 12 tables et un journal qu'on ne peut que compléter.
+"""Base SQLite : 13 tables et un journal qu'on ne peut que compléter.
 
 Les tables sont en mode STRICT : une colonne INTEGER refuse un montant à virgule.
 Les dates sont enregistrées au format ISO (2027-01-15T10:00:00).
@@ -6,11 +6,20 @@ Les agents n'utilisent pas ce module : ils passent par `core/gateway.py`.
 """
 
 import sqlite3
+import zlib
 from enum import StrEnum
 from pathlib import Path
 
 from core.config import CHEMIN_DB
-from core.schemas import Etape, Interet, ModePaiement, Regle, Sentiment, StatutPaiement
+from core.schemas import (
+    Etape,
+    Interet,
+    ModePaiement,
+    Regle,
+    Role,
+    Sentiment,
+    StatutPaiement,
+)
 
 # La version 1 n'annonce pas le paiement en 3 fois : c'est l'amélioration
 # que Business Strategy proposera à partir des objections des clients.
@@ -30,7 +39,22 @@ SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS clients (
     id     TEXT PRIMARY KEY,
     nom    TEXT NOT NULL,
-    source TEXT NOT NULL CHECK (source IN ('genere', 'demo'))
+    source TEXT NOT NULL CHECK (source IN ('genere', 'demo', 'inscrit'))
+) STRICT;
+
+-- cle : pseudonyme sans majuscules, nul pour un compte de démonstration
+-- mot_de_passe : sel et empreinte, nul si personne ne peut s'y connecter
+CREATE TABLE IF NOT EXISTS comptes (
+    id             TEXT PRIMARY KEY,
+    identifiant    TEXT NOT NULL,
+    cle            TEXT UNIQUE,
+    mot_de_passe   TEXT,
+    role           TEXT NOT NULL CHECK (role IN {_parmi(Role)}),
+    client_id      TEXT UNIQUE REFERENCES clients (id),
+    echecs         INTEGER NOT NULL DEFAULT 0,
+    bloque_jusqu_a TEXT,
+    cree_le        TEXT NOT NULL,
+    CHECK ((role = 'client') = (client_id IS NOT NULL))
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS scripts_vente (
@@ -143,6 +167,7 @@ CREATE TABLE IF NOT EXISTS validations (
     decision    TEXT CHECK (decision IN ('accepte', 'refuse')),
     creee_le    TEXT NOT NULL,
     tranchee_le TEXT,
+    tranchee_par TEXT REFERENCES comptes (id),
     UNIQUE (type, element_id)
 ) STRICT;
 
@@ -160,6 +185,15 @@ CREATE TABLE IF NOT EXISTS recommandations (
 """
 
 
+# Change avec les tables ci-dessus, et s'enregistre dans le fichier : une base plus ancienne
+# est reconnue au lieu de provoquer une erreur au milieu d'une page.
+VERSION = zlib.crc32(SCHEMA.encode()) & 0x7FFFFFFF
+
+
+class BaseAncienne(Exception):
+    """La base a été créée avec d'autres tables."""
+
+
 def connecter(chemin: str | Path = CHEMIN_DB, lecture_seule: bool = False) -> sqlite3.Connection:
     """Ouvre la base. En lecture seule, SQLite lui-même refuse toute écriture."""
     mode = "ro" if lecture_seule else "rwc"
@@ -170,8 +204,11 @@ def connecter(chemin: str | Path = CHEMIN_DB, lecture_seule: bool = False) -> sq
 
 
 def initialiser(conn: sqlite3.Connection) -> None:
-    """Crée ce qui manque. Sans effet sur une base déjà prête."""
-    _creer(conn)
+    """Crée les tables d'une base vide. Sans effet sur une base déjà prête."""
+    if not conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]:
+        _creer(conn)
+    elif conn.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+        raise BaseAncienne("base d'une version plus ancienne : lancer python -m data.seed")
 
 
 def recreer(conn: sqlite3.Connection) -> None:
@@ -195,9 +232,17 @@ def recreer(conn: sqlite3.Connection) -> None:
 
 def _creer(conn: sqlite3.Connection, suppressions: str = "") -> None:
     with conn:
-        conn.executescript(f"BEGIN IMMEDIATE;{suppressions}{SCHEMA}")
+        conn.executescript(
+            f"BEGIN IMMEDIATE;{suppressions}{SCHEMA}PRAGMA user_version = {VERSION};"
+        )
         conn.execute(
             "INSERT INTO scripts_vente (version, texte, statut)"
             " SELECT 1, ?, 'actif' WHERE NOT EXISTS (SELECT 1 FROM scripts_vente)",
             (SCRIPT_V1,),
+        )
+        # Sans mot de passe : `core/comptes.py` les ouvre avec ceux de `.env`.
+        conn.executemany(
+            "INSERT OR IGNORE INTO comptes (id, identifiant, cle, role, cree_le)"
+            " VALUES (?1, ?1, ?1, ?1, strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime'))",
+            [(role,) for role in Role if role != Role.CLIENT],
         )

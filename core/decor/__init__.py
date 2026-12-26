@@ -61,7 +61,10 @@ def ecouter(agent: Agent, texte: str, cle: str) -> None:
     _voix(key=f"voix_{cle}", data=paroles(agent, texte), width="content")
 
 
-def accueil(recit: dict) -> None:
-    """Le récit d'une vente, que le défilement fait avancer."""
+def accueil(recit: dict) -> str | None:
+    """Le récit d'une vente, que le défilement fait avancer.
+
+    Renvoie le nom d'une page quand la personne clique sur un lien absent de la barre du haut.
+    """
     with st.container(key="accueil"):
-        _accueil(key="recit", data=recit)
+        return _accueil(key="recit", data=recit, on_page_change=lambda: None).page

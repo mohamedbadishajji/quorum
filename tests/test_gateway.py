@@ -391,7 +391,7 @@ def test_autorisation_impossible_avant_l_accord_humain(conn, p, demander):
     with pytest.raises(OperationInvalide):
         security.executer("creer_autorisation", demande_id="d1")
     tranche = p.pour(Agent.HUMAIN).executer(
-        "trancher_validation", validation_id=validation_id, accepte=True
+        "trancher_validation", validation_id=validation_id, accepte=True, compte_id="conseiller"
     )
     assert tranche == {"type": "paiement", "element_id": "d1"}
     assert security.executer("creer_autorisation", demande_id="d1")
@@ -401,7 +401,9 @@ def test_refus_humain(conn, p, demander):
     demander()
     security = p.pour(Agent.SECURITY)
     validation_id = security.executer("creer_validation", type="paiement", element_id="d1")
-    p.pour(Agent.HUMAIN).executer("trancher_validation", validation_id=validation_id, accepte=False)
+    p.pour(Agent.HUMAIN).executer(
+        "trancher_validation", validation_id=validation_id, accepte=False, compte_id="conseiller"
+    )
     assert statut_paiement(conn) == "refuse"
     with pytest.raises(OperationInvalide):
         security.executer("creer_autorisation", demande_id="d1")
@@ -425,7 +427,7 @@ def test_decision_humaine_ne_change_pas_une_demande_bloquee(conn, p, demander, a
     validation_id = security.executer("creer_validation", type="paiement", element_id="d1")
     security.executer("bloquer_demande", demande_id="d1")
     p.pour(Agent.HUMAIN).executer(
-        "trancher_validation", validation_id=validation_id, accepte=accepte
+        "trancher_validation", validation_id=validation_id, accepte=accepte, compte_id="conseiller"
     )
     assert statut_paiement(conn) == "bloque"
 
@@ -436,8 +438,12 @@ def test_deuxieme_clic_sans_effet(conn, p, demander):
         "creer_validation", type="paiement", element_id="d1"
     )
     humain = p.pour(Agent.HUMAIN)
-    humain.executer("trancher_validation", validation_id=validation_id, accepte=True)
-    deuxieme = humain.executer("trancher_validation", validation_id=validation_id, accepte=False)
+    humain.executer(
+        "trancher_validation", validation_id=validation_id, accepte=True, compte_id="conseiller"
+    )
+    deuxieme = humain.executer(
+        "trancher_validation", validation_id=validation_id, accepte=False, compte_id="conseiller"
+    )
     assert deuxieme is None
     assert compter(conn, "validations", decision="accepte") == 1
     assert statut_paiement(conn) == "en_validation"
@@ -448,7 +454,9 @@ def test_validation_d_un_element_inconnu_refusee(p):
         with pytest.raises(OperationInvalide):
             p.pour(Agent.SECURITY).executer("creer_validation", type=type, element_id="inconnu")
     with pytest.raises(OperationInvalide):
-        p.pour(Agent.HUMAIN).executer("trancher_validation", validation_id="inconnu", accepte=True)
+        p.pour(Agent.HUMAIN).executer(
+        "trancher_validation", validation_id="inconnu", accepte=True, compte_id="conseiller"
+    )
 
 
 @pytest.mark.parametrize("accepte,version,statut", [
@@ -463,7 +471,7 @@ def test_script_applique_seulement_apres_accord(conn, p, accepte, version, statu
     )
     assert version_active(conn) == [1]
     p.pour(Agent.HUMAIN).executer(
-        "trancher_validation", validation_id=validation_id, accepte=accepte
+        "trancher_validation", validation_id=validation_id, accepte=accepte, compte_id="responsable"
     )
     assert version_active(conn) == [version]
     assert compter(conn, "recommandations", statut=statut) == 1

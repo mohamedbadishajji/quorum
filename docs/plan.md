@@ -35,7 +35,7 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 | Double clic sur « Accepter » | Un seul paiement | 5 et 9 |
 | Message envoyé pendant la validation ou après la fin | Réponse fixe, sans appel LLM | 9 |
 | Adresse d'une page interdite tapée à la main | Page fermée, avec un lien vers la connexion | 12 bis |
-| Page rechargée pendant une session | Retour à la connexion, aucune donnée perdue | 12 bis |
+| Page rechargée pendant une session | Retour à la connexion, un compte inscrit retrouve sa conversation | 12 bis |
 | Base vide au premier lancement | Le dashboard affiche « – », sans erreur | 11 |
 
 ## Ajouts à la conception
@@ -61,7 +61,7 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 
 **Tâche 13 (vrais modèles) :** à faire juste après la tâche 10 si les clés sont prêtes. Strategy sera alors testé en réel à la fin de la tâche 12.
 
-**Si le temps manque**, couper dans cet ordre : voix, tâche 12 ter, tâche 12 bis (le code de la page Validation suffit alors), comparaison des versions du script, choix du résultat « en attente ». Ne jamais couper les vrais appels LLM, le veto, la validation humaine ou le mode enregistré.
+**Si le temps manque**, couper dans cet ordre : voix du client, tâche 12 ter, comparaison des versions du script, choix du résultat « en attente ». Ne jamais couper les vrais appels LLM, le veto, la validation humaine ou le mode enregistré.
 
 ---
 
@@ -475,7 +475,7 @@ Chaque pouvoir est séparé : le responsable ne valide pas un paiement, le conse
 - Les tables changent : il faut relancer `python -m data.seed`, qui efface la base.
 - **Corrige deux limites connues :** le compteur de 3 tentatives de paiement suit le compte, même dans une nouvelle conversation, et les codes faux ne sont plus illimités.
 
-- [ ] Écrire les tests :
+- [x] Écrire les tests :
 
 ```python
 def test_mot_de_passe_jamais_en_clair(...): ...            # absent de la base et du journal
@@ -491,11 +491,20 @@ def test_quatrieme_tentative_bloquee_dans_une_nouvelle_conversation(...): ...
 def test_page_fermee_sans_le_bon_role(...): ...            # chaque page, chaque rôle, adresse tapée à la main
 ```
 
-- [ ] Vérifier l'échec, coder, vérifier le succès.
-- [ ] Construire les pages Connexion et Inscription dans le style commun : jour et nuit, téléphone, clavier, gestionnaire de mots de passe (`autocomplete`).
-- [ ] Commit : `comptes, connexion et inscription`
+- [x] Vérifier l'échec, coder, vérifier le succès.
+- [x] Construire les pages Connexion et Inscription dans le style commun : jour et nuit, téléphone, clavier, gestionnaire de mots de passe (`autocomplete`).
+- [x] Commit : `comptes, connexion et inscription`
+
+**Écarts avec ce plan, décidés en codant :**
+- Les comptes `conseiller` et `responsable` sont créés avec la base, sans mot de passe. `comptes.preparer_equipe` applique ceux de `.env` au lancement : changer un mot de passe ne demande pas d'effacer la base.
+- `connecter` ne reçoit pas `maintenant` : la passerelle utilise son horloge, déjà remplaçable dans les tests.
+- Menu, page Validation et portes de l'accueil suivent déjà le rôle : cinq liens et le compte ne tenaient pas sur 360 px. Fait ici au lieu de 12 ter.
+- Une base créée avec d'autres tables est reconnue, et la page donne la commande à lancer.
+- Une page rechargée déconnecte. Un compte inscrit retrouve sa conversation ; un client fictif en un clic recommence, car chaque clic crée un nouveau compte.
 
 ### Tâche 12 ter : Interfaces par rôle
+
+**Déjà fait dans la tâche 12 bis :** menu et arrivée de chaque rôle, page Validation selon le rôle, portes de l'accueil, déconnexion qui vide la session. Il reste « Mes achats » et « Mon compte ».
 
 **Fichiers :** `pages/6_Mes_achats.py`, `pages/7_Mon_compte.py`, `tests/test_interfaces.py`. Modifier `app.py`, `core/ui.py`, `core/decor/page.css`, les pages existantes et `tests/test_pages.py`.
 
@@ -562,7 +571,7 @@ def test_validation_selon_le_role(...): ...
 **Produit :** `transcrire(audio: bytes) -> str` avec Groq `whisper-large-v3-turbo`.
 
 - [ ] Enregistrer avec `st.audio_input`, afficher le texte reconnu, puis l'envoyer à `Orchestrateur.recevoir` : la voix passe donc par le même filtre de sécurité que le texte.
-- [ ] Lire la réponse avec la synthèse vocale du navigateur.
+- [x] Lire la réponse avec la synthèse vocale du navigateur (fait le 26 décembre 2026, avec les noms des agents : `core/equipe.py`, `core/decor/voix.js`).
 - [ ] En cas d'échec, afficher « La voix est indisponible, écrivez votre message ».
 - [ ] Commit : `interaction vocale`
 

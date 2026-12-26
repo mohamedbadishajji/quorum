@@ -1,16 +1,16 @@
 """Page Validation : un humain décide pour les paiements sensibles et les scripts de vente.
 
-Il voit aussi les alertes de sécurité.
+Le conseiller voit les paiements, le responsable voit les scripts. Les alertes de sécurité
+sont pour les deux. La passerelle vérifie leur rôle à chaque décision.
 """
 
-import hmac
 import sqlite3
 
 import streamlit as st
 
 from core import config, decor, ui
 from core.gateway import OperationInvalide
-from core.schemas import Agent, ModePaiement
+from core.schemas import Agent, Compte, ModePaiement, Role
 
 NB_ALERTES = 10
 ANNONCES = {
@@ -21,31 +21,10 @@ ANNONCES = {
 }
 
 
-def demander_le_code() -> None:
-    """Arrête la page ici tant que le bon code n'a pas été donné."""
-    if not config.CODE_VALIDATEUR:
-        st.warning(
-            "Page fermée : aucun code n'est défini. Ajoutez `CODE_VALIDATEUR` dans le fichier"
-            " `.env`, puis relancez l'application."
-        )
-        st.stop()
-    if st.session_state.get("valideur"):
-        return
-    with st.container(key="panneau_code"):
-        code = st.text_input("Code du conseiller", type="password")
-        if code:
-            # compare_digest refuse les accents dans un texte, mais pas dans des octets.
-            if hmac.compare_digest(code.encode(), config.CODE_VALIDATEUR.encode()):
-                st.session_state.valideur = True
-                st.rerun()
-            st.error("Code incorrect.")
-    st.stop()
-
-
-def trancher(validation_id: str, accepte: bool) -> None:
+def trancher(validation_id: str, accepte: bool, compte: Compte) -> None:
     """Appelée par un clic, avant que la page se redessine : elle n'affiche rien elle-même."""
     try:
-        ui.orchestrateur().trancher(validation_id, accepte)
+        ui.orchestrateur().trancher(validation_id, accepte, compte)
     except OperationInvalide:
         st.session_state.annonce = "Cette demande n'existe plus."
         return
@@ -62,7 +41,7 @@ def boutons(validation_id: str) -> None:
                 key=f"{libelle.lower()}_{validation_id}",
                 type="primary" if accepte else "secondary",
                 on_click=trancher,
-                args=(validation_id, accepte),
+                args=(validation_id, accepte, compte),
             )
 
 
@@ -144,11 +123,16 @@ def afficher_scripts() -> None:
 
 def afficher_alertes() -> None:
     alertes = ui.lire(
-        "SELECT e.horodatage, a.regle, c.nom, e.contenu ->> 'raison' AS raison,"
+        "SELECT e.horodatage, a.regle, COALESCE(c.nom, k.identifiant) AS nom,"
+        " e.contenu ->> 'raison' AS raison,"
         " e.contenu ->> 'action' AS action"
         " FROM alertes a JOIN evenements e ON e.id = a.evenement_id"
         " LEFT JOIN conversations s ON s.id = e.session_id"
-        " LEFT JOIN clients c ON c.id = s.client_id ORDER BY a.id DESC"
+        " LEFT JOIN clients c ON c.id = s.client_id"
+        # Sans conversation, l'alerte peut viser un compte : mots de passe faux, mauvais rôle.
+        " LEFT JOIN comptes k ON k.id = COALESCE(e.contenu ->> 'compte_id',"
+        " e.contenu -> 'parametres' ->> 'compte_id')"
+        " ORDER BY a.id DESC"
     )
     st.subheader(f"Alertes de sécurité ({len(alertes)})")
     if not alertes:
@@ -159,7 +143,7 @@ def afficher_alertes() -> None:
             {
                 "Date": ui.date_heure(a["horodatage"]),
                 "Type": ui.REGLES[a["regle"]],
-                "Client": a["nom"] or "–",
+                "Compte": a["nom"] or "–",
                 "Détail": a["raison"] or f"action refusée : {a['action']}",
             }
             for a in alertes[:NB_ALERTES]
@@ -174,8 +158,10 @@ def afficher_alertes() -> None:
 def suivi() -> None:
     if annonce := st.session_state.pop("annonce", None):
         st.toast(annonce)
-    afficher_demandes()
-    afficher_scripts()
+    if compte.role == Role.CONSEILLER:
+        afficher_demandes()
+    else:
+        afficher_scripts()
     with st.container(key="panneau_alertes"):
         afficher_alertes()
 
@@ -185,6 +171,5 @@ ui.entete(
     "Aegis prépare chaque dossier. Une personne accepte ou refuse.",
     [Agent.HUMAIN, Agent.SECURITY],
 )
-demander_le_code()
-ui.orchestrateur()  # crée la base au premier lancement
+compte = ui.exiger(Role.CONSEILLER, Role.RESPONSABLE)
 suivi()

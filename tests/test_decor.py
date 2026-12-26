@@ -16,7 +16,10 @@ from core.schemas import Agent, ModePaiement
 from test_pages import (
     ACCUEIL,
     CLIENT,
+    CONNEXION,
     DASHBOARD,
+    INSCRIPTION,
+    PAGES,
     VALIDATION,
     base,  # noqa: F401  (fixture automatique : aucune page ne touche la base de la démo)
     base_remplie,  # noqa: F401
@@ -28,7 +31,6 @@ from test_pages import (
 
 DECOR = config.RACINE / "core" / "decor"
 SCENE = config.RACINE / "core" / "scene"
-PAGES = [ACCUEIL, CLIENT, VALIDATION, DASHBOARD]
 
 
 def reglages() -> dict:
@@ -126,7 +128,10 @@ def test_dossier_public_sans_autre_fichier():
 
 @pytest.mark.parametrize(
     ("page", "titre"),
-    [(CLIENT, "Trouvez votre formation en IA"), (VALIDATION, "Validation humaine"), (DASHBOARD, "Dashboard")],
+    [
+        (CLIENT, "Trouvez votre formation en IA"), (VALIDATION, "Validation humaine"),
+        (DASHBOARD, "Dashboard"), (CONNEXION, "Connexion"), (INSCRIPTION, "Créer un compte"),
+    ],
 )
 def test_titre_et_resume_de_chaque_page(page, titre):
     enseigne = json.loads(composant(ouvrir(page), "enseigne"))

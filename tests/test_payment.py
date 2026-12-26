@@ -134,7 +134,7 @@ def test_paiement_en_trois_fois_avec_accord_humain(conn, p, payment, demander, a
 
     validation = conn.execute("SELECT id FROM validations WHERE element_id = 'd1'").fetchone()
     p.pour(Agent.HUMAIN).executer(
-        "trancher_validation", validation_id=validation["id"], accepte=True
+        "trancher_validation", validation_id=validation["id"], accepte=True, compte_id="conseiller"
     )
     r = executer(payment, demande, autoriser(), REUSSI, JOUR)
     assert [e.montant for e in r.echeances] == [300_000] * 3

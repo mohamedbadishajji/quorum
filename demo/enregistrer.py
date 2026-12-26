@@ -21,7 +21,15 @@ from core import config, llm
 from core.db import connecter, initialiser
 from core.llm import ReponseLLM
 from core.orchestrator import SCENARIOS, Orchestrateur
-from core.schemas import Etape, Interet, ModePaiement, Objection, StatutPaiement
+from core.schemas import (
+    Compte,
+    Etape,
+    Interet,
+    ModePaiement,
+    Objection,
+    Role,
+    StatutPaiement,
+)
 from data.seed import generer
 
 PAUSE_S = 20  # le quota gratuit de Groq est de 8 000 tokens par minute et par modèle
@@ -51,24 +59,28 @@ def jouer(conn) -> dict[str, ReponseLLM]:
         return tours
 
     orch = Orchestrateur(conn)
+    conseiller, responsable = (
+        Compte(id=role, identifiant=role, role=role, client_id=None)
+        for role in (Role.CONSEILLER, Role.RESPONSABLE)
+    )
     with patch.object(sales, "generer", noter), patch.object(
         customer_intelligence, "generer", noter
     ):
-        client1 = orch.demarrer("Client 1", "client1")
+        client1 = orch.demarrer(orch.essayer("Client 1"), "client1")
         accord = ecrire_comme("client1", client1)[-1]
         _exiger(accord.paiement == StatutPaiement.EN_VALIDATION, "le client 1 n'a rien à valider")
-        orch.trancher(accord.validation_id, True)
+        orch.trancher(accord.validation_id, True, conseiller)
 
-        (attaque,) = ecrire_comme("client2", orch.demarrer("Client 2", "client2"))
+        (attaque,) = ecrire_comme("client2", orch.demarrer(orch.essayer("Client 2"), "client2"))
         _exiger(attaque.motif == "injection", "l'attaque du client 2 n'est pas bloquée")
 
         with patch.object(config, "MODE_LLM", "enregistre"):
-            orch.demander_recommandation()
+            orch.demander_recommandation(responsable)
         script = conn.execute(
             "SELECT id FROM validations WHERE type = 'script' AND decision IS NULL"
         ).fetchone()
-        orch.trancher(script["id"], True)
-        ecrire_comme("client3", orch.demarrer("Client 3", "client3"))
+        orch.trancher(script["id"], True, responsable)
+        ecrire_comme("client3", orch.demarrer(orch.essayer("Client 3"), "client3"))
 
     _verifier(gardees)
     return gardees

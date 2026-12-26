@@ -16,9 +16,10 @@ const place = (n) => autour(n * PAS, RAYON, TAILLE);
 
 const RECITS = new WeakMap();
 
-export default function ({ data, parentElement }) {
+export default function ({ data, parentElement, setTriggerValue }) {
   if (!RECITS.has(parentElement)) RECITS.set(parentElement, new Recit(parentElement));
   const recit = RECITS.get(parentElement);
+  recit.demander = (page) => setTriggerValue("page", page);
   recit.ecrire(data);
   return () => {
     recit.arreter();
@@ -32,6 +33,13 @@ function creer(nom, classe, contenu) {
   if (Array.isArray(contenu)) element.append(...contenu);
   else if (contenu !== undefined) element.textContent = contenu;
   return element;
+}
+
+function lienVers(page, classe, contenu) {
+  const lien = creer("a", classe, contenu);
+  lien.href = page;
+  lien.dataset.page = page;
+  return lien;
 }
 
 // Ce que l'agent produit vraiment, montré à côté de son texte.
@@ -69,6 +77,7 @@ class Recit {
     if (cle === this.cle) return;
     this.cle = cle;
     this.un(".mode").textContent = data.mode;
+    this.un(".actions").replaceChildren(...data.actions.map((a, k) => lienVers(a.page, k ? "second" : "principal", [a.texte])));
     this.titres = [];
     this.lecteurs?.forEach((lecteur) => lecteur.arreter());
     this.lecteurs = [];
@@ -88,12 +97,7 @@ class Recit {
       return creer("section", `ecran etape ${e.agent}`, [bloc]);
     }));
     this.un(".limites ul").replaceChildren(...data.limites.map((texte) => creer("li", "", texte)));
-    this.un(".portes nav").replaceChildren(...data.portes.map((p) => {
-      const porte = creer("a", "porte", [creer("strong", "", p.titre), creer("span", "", p.texte)]);
-      Object.assign(porte, { href: p.page });
-      porte.dataset.page = p.page;
-      return porte;
-    }));
+    this.un(".portes nav").replaceChildren(...data.portes.map((p) => lienVers(p.page, "porte", [creer("strong", "", p.titre), creer("span", "", p.texte)])));
     this.un(".noms").replaceChildren(...data.etapes.map((e) => creer("span", "", e.nom)));
     if (!this.atelier) this.monter();
     else this.mesurer();
@@ -105,17 +109,18 @@ class Recit {
     this.atelier?.demander();
   }
 
-  // Un lien passe par la barre du haut : la page change sans tout recharger.
+  // Un lien passe par la barre du haut, ou par Python si la barre ne l'a pas. Suivre l'adresse
+  // rechargerait tout et fermerait la session.
   suivre(e) {
     const lien = e.composedPath().find((n) => n.dataset?.page);
     if (!lien || e.ctrlKey || e.metaKey) return;
     const nom = (l) => l.querySelector('[data-testid="stMarkdownContainer"]')?.textContent.trim();
     const cible = [...document.querySelectorAll('.st-key-menu [data-testid="stPageLink-NavLink"]')]
       .find((l) => nom(l) === lien.dataset.page);
-    if (!cible) return;
     e.preventDefault();
     this.defileur.scrollTo(0, 0);
-    cible.click();
+    if (cible) cible.click();
+    else this.demander(lien.dataset.page);
   }
 
   monter() {

@@ -6,21 +6,33 @@ import shutil
 # Avant tout import du projet : un .env en mode "reel" ne doit jamais
 # provoquer de vrais appels aux modèles pendant les tests.
 os.environ["MODE_LLM"] = "enregistre"
+# Les mots de passe du propriétaire ne servent jamais aux tests.
+os.environ["MOT_DE_PASSE_CONSEILLER"] = os.environ["MOT_DE_PASSE_RESPONSABLE"] = ""
 
 from contextlib import closing
 from datetime import date, datetime, timedelta
 
 import pytest
 
-from core import config, llm
+from core import comptes, config, llm
 from core.db import connecter, initialiser
 from core.gateway import Passerelle
-from core.schemas import Agent, DemandePaiement, ModePaiement, StatutPaiement
+from core.schemas import Agent, Compte, DemandePaiement, ModePaiement, Role, StatutPaiement
 from data.seed import generer
 
 MAINTENANT = datetime(2027, 1, 15, 10, 0)
 FIN = date(2027, 1, 14)  # dernier jour des données de test
 QWEN = "qwen/qwen3.8-27b"  # modèle principal de Sales
+
+CONSEILLER, RESPONSABLE = (
+    Compte(id=role, identifiant=role, role=role, client_id=None)
+    for role in (Role.CONSEILLER, Role.RESPONSABLE)
+)
+
+
+def client(orch, nom: str = "Client 1") -> Compte:
+    """Un nouveau client, comme un clic sur la page Connexion."""
+    return orch.essayer(nom)
 
 
 def compter(conn, table: str, **filtres) -> int:
@@ -71,15 +83,13 @@ def p(conn, horloge):
 
 
 @pytest.fixture
-def ouvrir(conn, p):
+def ouvrir(p):
     """Ouvre une conversation et renvoie (session_id, client_id)."""
 
     def _ouvrir(nom="Client 1"):
-        session_id = p.pour(Agent.ORCHESTRATEUR).executer(
-            "creer_conversation", nom_client=nom, source="demo"
-        )
-        ligne = conn.execute("SELECT client_id FROM conversations WHERE id = ?", (session_id,))
-        return session_id, ligne.fetchone()["client_id"]
+        acces = p.pour(Agent.ORCHESTRATEUR)
+        client_id = acces.executer("creer_client", nom=nom, source="demo")
+        return acces.executer("creer_conversation", client_id=client_id), client_id
 
     return _ouvrir
 
@@ -112,6 +122,12 @@ def demander(p, ouvrir):
         return demande
 
     return _demander
+
+
+@pytest.fixture(autouse=True)
+def mots_de_passe_rapides(monkeypatch):
+    """Le vrai calcul est lent exprès : les tests en font des centaines."""
+    monkeypatch.setitem(comptes.COUT, "n", 2)
 
 
 @pytest.fixture(autouse=True)
