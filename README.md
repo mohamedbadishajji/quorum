@@ -32,8 +32,8 @@ Copier `.env.example` sous le nom `.env`, puis le remplir :
 
 | Réglage | Rôle |
 |---|---|
-| `MOT_DE_PASSE_CONSEILLER` | Ouvre le compte `conseiller`. 8 caractères au minimum |
-| `MOT_DE_PASSE_RESPONSABLE` | Ouvre le compte `responsable`. 8 caractères au minimum |
+| `MOT_DE_PASSE_CONSEILLER` | Premier mot de passe du compte `conseiller`. 8 caractères au minimum |
+| `MOT_DE_PASSE_RESPONSABLE` | Premier mot de passe du compte `responsable`. 8 caractères au minimum |
 | `MODE_LLM` | `enregistre` : réponses préparées, sans réseau. `reel` : appels à Gemini et à Groq |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | Nécessaires en mode `reel` seulement |
 
@@ -44,22 +44,25 @@ Relancer l'application après chaque changement de `.env`.
 | Rôle | Comment l'ouvrir | Ce qu'il peut faire |
 |---|---|---|
 | Client | Page Inscription, ou un des trois clients fictifs en un clic | Discuter avec Ora, demander un paiement, suivre ses échéances sur « Mes achats » |
-| Conseiller | Pseudonyme `conseiller`, mot de passe de `.env` | Valider les paiements, voir les alertes |
-| Responsable | Pseudonyme `responsable`, mot de passe de `.env` | Voir le dashboard, demander une recommandation, valider un script, voir les alertes |
+| Conseiller | Pseudonyme `conseiller`, premier mot de passe dans `.env` | Valider les paiements, voir les alertes |
+| Responsable | Pseudonyme `responsable`, premier mot de passe dans `.env` | Voir le dashboard, demander une recommandation, valider un script, voir les alertes |
 
 Les pouvoirs sont séparés : le conseiller ne change pas le script, le responsable ne valide aucun paiement. C'est la passerelle qui le vérifie, pas seulement la page.
 
 - La base garde une empreinte du mot de passe (scrypt, avec un sel par compte), jamais le mot de passe. Le journal, qui ne s'efface pas, garde l'identifiant technique du compte et jamais le pseudonyme.
 - Après 5 mots de passe faux, le compte est bloqué 15 minutes et une alerte est créée.
-- Un client change son mot de passe sur « Mon compte », avec l'ancien. Un ancien mot de passe faux compte comme un échec de connexion. Ceux de l'équipe se changent dans `.env`.
+- Chacun change son mot de passe sur « Mon compte », avec l'ancien. Un ancien mot de passe faux compte comme un échec de connexion. Les autres onglets ouverts sur ce compte se ferment.
+- **Mot de passe oublié, client :** l'inscription donne un code de secours de 16 caractères, montré une seule fois. La page « Mot de passe oublié » l'échange contre un nouveau mot de passe et un nouveau code. La base garde seulement une empreinte du code. Après 5 codes faux, la récupération est bloquée 15 minutes et une alerte est créée.
+- **Mot de passe oublié, équipe :** écrire un nouveau mot de passe dans `.env`, puis relancer l'application. `.env` est appliqué seulement s'il a changé : sinon, le mot de passe choisi sur « Mon compte » reste.
+- Un code de secours écrit dans le chat est masqué avant d'être enregistré ou envoyé à un modèle.
 - Sur « Mes achats », chaque lecture est limitée au client du compte ouvert.
 - La session vit dans un seul onglet : trois onglets peuvent montrer trois rôles. Recharger la page déconnecte, sans perdre la conversation d'un compte inscrit.
 
 Limites connues :
 
 - Un nouveau compte repart avec 3 tentatives de paiement, et l'inscription est libre.
-- N'importe qui peut bloquer un compte 15 minutes en se trompant 5 fois.
-- Changer son mot de passe ne ferme pas les autres onglets déjà ouverts. Un mot de passe oublié ne se retrouve pas, car l'application ne demande pas d'e-mail.
+- N'importe qui peut bloquer un compte 15 minutes en se trompant 5 fois. Le client peut le débloquer avec son code de secours.
+- L'application ne demande pas d'e-mail : un client qui perd son mot de passe et son code perd son compte. Une personne qui trouve le code peut prendre le compte.
 - Rien ne ralentit une personne qui essaie le même mot de passe sur beaucoup de comptes.
 - L'application est faite pour un seul ordinateur. Une mise en ligne demanderait au moins HTTPS et une limite d'essais par adresse.
 
@@ -67,9 +70,10 @@ En mode `reel`, un modèle en panne est remplacé par le modèle de secours, pui
 
 ## Pages de compte
 
-La scène 3D réagit au formulaire. Elle ne reçoit rien de ce qui est écrit : dans le navigateur, elle lit la longueur du mot de passe, jamais son contenu.
+La scène 3D réagit au formulaire. Elle ne reçoit rien de ce qui est écrit : dans le navigateur, elle lit la longueur du mot de passe, jamais son contenu, et compte les caractères du code de secours.
 
 - **Connexion :** Aegis garde l'entrée, se retourne pendant la saisie du mot de passe et refuse une erreur. Plus bas, trois volets forment le mot QUORUM, puis se retournent pour montrer les trois clients fictifs.
+- **Mot de passe oublié :** le cercle des agents devient un cadran de coffre, qui tourne d'un cran par caractère du code. Le code apparaît ensuite sur 16 volets.
 - **Inscription :** chaque caractère juste fait entrer un agent. À sept, le quorum est réuni et le formulaire peut être accepté. Plus bas, trois cartes montrent ce que la base garde, avec des exemples calculés par le vrai code.
 
 Tout marche au clavier, sans animation si l'ordinateur le demande, et sans 3D si le navigateur ne la permet pas.

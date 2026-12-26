@@ -56,7 +56,7 @@ Cas que la conception ne détaille pas et qui gêneraient un vrai utilisateur. C
 | A | 5 | Sécurité et paiement testés, sans interface |
 | B | 10 | Parcours client complet, hors ligne |
 | C | 12 | Dashboard et boucle d'amélioration, encore avec des réponses enregistrées |
-| C bis | 12 ter | Comptes, connexion, et une interface pour chaque rôle |
+| C bis | 12 ter | Comptes, connexion, et une interface pour chaque rôle (12 quater ajoute le mot de passe oublié) |
 | D | 14 | Vrais modèles branchés, livrables prêts : **toutes les exigences sont couvertes** |
 
 **Tâche 13 (vrais modèles) :** à faire juste après la tâche 10 si les clés sont prêtes. Strategy sera alors testé en réel à la fin de la tâche 12.
@@ -540,9 +540,27 @@ def test_validation_selon_le_role(...): ...
 
 **Écarts et ajouts :**
 - « Mon compte » s'ouvre depuis le bouton du compte, en haut à droite, et non depuis le menu : quatre liens et ce bouton ne tiennent pas sur 360 px.
-- Le mot de passe d'un compte de l'équipe se change dans `.env`, pas dans l'application : `preparer_equipe` remettrait l'ancien au prochain lancement.
+- Le mot de passe d'un compte de l'équipe se changeait seulement dans `.env`. Depuis la tâche 12 quater, il se change aussi sur « Mon compte ».
 - Pages Connexion et Inscription redessinées en 3D, avec des animations liées au défilement, à la demande du propriétaire le 26 décembre 2026. Page Client fermée : mêmes volets.
 - Le prompt de Sales reçoit une section « Situation » calculée par le code : première réponse ou non, et ce que le script dit du paiement en 3 fois.
+
+### Tâche 12 quater : Mot de passe oublié
+
+Demandée par le propriétaire le 26 décembre 2026.
+
+**Fichiers :** `pages/8_Mot_de_passe_oublie.py`, `core/decor/code.{html,css,js}`, `tests/test_secours.py`. Modifier `core/comptes.py`, `core/db.py`, `core/gateway.py`, `core/orchestrator.py`, `core/ui.py`, `core/decor/portail.js`, `agents/security.py`, `prompts/sales.md`, les pages 2, 4, 5 et 7.
+
+**Précisions :**
+- **Sans e-mail**, un code de secours prouve que le compte est à la personne. 16 caractères au hasard, montrés une seule fois à l'inscription. La base garde une empreinte.
+- **Reprise :** pseudonyme, code et nouveau mot de passe. Le code sert une fois : un nouveau le remplace. 5 codes faux bloquent la récupération 15 minutes et créent une alerte.
+- **Mon compte :** les trois rôles changent leur mot de passe, avec l'ancien. Un client peut aussi remplacer son code.
+- **Équipe :** pas de code. En cas d'oubli, `.env` sert de secours. Il est appliqué seulement s'il a changé.
+- **Sessions :** changer un mot de passe ferme les autres onglets ouverts sur ce compte.
+
+- [x] Écrire les tests, vérifier l'échec, coder, vérifier le succès.
+- [x] Compléter une base existante sans rien effacer.
+- [x] Jouer les parcours dans un navigateur : de jour, de nuit, sur téléphone et sans 3D.
+- [x] Commit : `mot de passe oublié et code de secours`
 
 ### Tâche 13 : Vrais appels Gemini et Groq
 
@@ -591,7 +609,7 @@ def test_validation_selon_le_role(...): ...
 | 5. Agents | 4, 5, 8, 11, 12 |
 | 6. Messages | 1 |
 | 7. Base et données | 2, 6 |
-| 8. Sécurité | 3, 4, 5, 10, 12 bis |
+| 8. Sécurité | 3, 4, 5, 10, 12 bis, 12 quater |
 | 9. LLM et prompts | 7, 8, 13 |
 | 10. Interface et indicateurs | 10, 11, 12, 12 ter |
 | 11. Scénario | 9, 12, 14 |

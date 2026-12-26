@@ -23,6 +23,7 @@ with st.container(key="ecran_compte"):
                 ui.ouvrir_session(compte)
             erreur.error(comptes.ECHEC)
             st.session_state.refus = st.session_state.get("refus", 0) + 1
+        st.page_link(ui.OUBLI, label="Mot de passe oublié ?", icon=":material/lock_reset:")
         if fermes := comptes.equipe_fermee():
             noms = " et ".join(f"`MOT_DE_PASSE_{role.upper()}`" for role in fermes)
             st.warning(

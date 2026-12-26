@@ -164,6 +164,7 @@ SQLite, un seul fichier : `data/fintech.db`. Les montants sont stockés en milli
 |---|---|
 | `clients` | Nom fictif, source (`genere`, `demo` ou `inscrit`) |
 | `comptes` | Pseudonyme, empreinte du mot de passe, rôle, échecs de connexion, fin du blocage |
+| `secours` | Empreinte du code de secours, codes faux, fin du blocage, date |
 | `conversations` | Client, étape, version du script utilisée, dates |
 | `messages` | Conversation, auteur, texte filtré |
 | `analyses` | Besoins, objections, intérêt, sentiment |
@@ -208,7 +209,7 @@ Les règles sont évaluées dans cet ordre. La plus sévère gagne.
 ### Filtre des messages entrants
 
 1. Longueur limitée à 1 000 caractères, car Prompt Guard accepte 512 tokens au maximum.
-2. Toute suite de 13 à 19 chiffres est masquée avant stockage et avant envoi à un LLM.
+2. Toute suite de 13 à 19 chiffres est masquée avant stockage et avant envoi à un LLM. Un code de secours de compte aussi.
 3. Règles Python : phrases d'injection connues, en français et en anglais.
 4. Prompt Guard : au-dessus du seuil réglé dans `config.py`, le message est bloqué.
 

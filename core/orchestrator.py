@@ -140,6 +140,14 @@ class Orchestrateur:
         """Lève `SaisieRefusee` si l'ancien est faux ou si le nouveau est trop faible."""
         comptes.changer(self._acces[Agent.SECURITY], compte, ancien, nouveau)
 
+    def creer_code(self, compte: Compte, mot_de_passe: str) -> str:
+        """Code de secours d'un client, à montrer une seule fois. Remplace le précédent."""
+        return comptes.creer_code(self._acces[Agent.SECURITY], compte, mot_de_passe)
+
+    def recuperer(self, identifiant: str, code: str, nouveau: str) -> tuple[Compte, str]:
+        """Mot de passe oublié : renvoie le compte et son nouveau code, ou `SaisieRefusee`."""
+        return comptes.recuperer(self._acces[Agent.SECURITY], identifiant, code, nouveau)
+
     def essayer(self, nom: str) -> Compte:
         """Compte d'un client de la démonstration, sans mot de passe.
 

@@ -5,8 +5,11 @@ seulement une empreinte du mot de passe, impossible à relire. Le journal, qui n
 pas, garde l'identifiant technique du compte et jamais le pseudonyme.
 
 L'inscription crée toujours un client. Les comptes du conseiller et du responsable existent
-dès la création de la base ; leurs mots de passe viennent de `.env`. Aucun agent et aucune
-page ne peut en créer un autre, ni changer un rôle.
+dès la création de la base ; leurs premiers mots de passe viennent de `.env`. Aucun agent et
+aucune page ne peut en créer un autre, ni changer un rôle.
+
+Sans e-mail, un mot de passe oublié se remplace avec un code de secours. L'application le tire
+au hasard, le montre une seule fois et n'en garde qu'une empreinte.
 """
 
 import hashlib
@@ -35,18 +38,29 @@ _TROP_CONNUS = {
     "azertyui", "azertyuiop", "qwertyui", "qwertyuiop", "azerty123", "qwerty123",
 }  # fmt: skip
 
-ECHEC = (
-    "Pseudonyme ou mot de passe incorrect."
-    f" Après {config.MAX_ECHECS} échecs, un compte est bloqué"
-    f" {config.DUREE_BLOCAGE.seconds // 60} minutes."
+# 32 signes, donc 80 bits au hasard pour 16 : impossible à deviner. Ni I, ni L, ni O, ni U,
+# qui se confondent avec 1, 0 et V sur un papier.
+ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+LONGUEUR_CODE = 16
+# Un code écrit dans le chat : Security le masque avant qu'un modèle ne le lise. Sans tirets,
+# il faut un chiffre : quatre mots de quatre lettres ne sont pas un code.
+_GROUPE = f"[{ALPHABET}]{{4}}"
+CODE = re.compile(
+    rf"\b(?:{_GROUPE}(?:-{_GROUPE}){{3}}|(?=[{ALPHABET} ]{{0,18}}\d){_GROUPE}(?: ?{_GROUPE}){{3}})\b",
+    re.IGNORECASE,
 )
 
-
-ANCIEN_FAUX = (
-    "Ce n'est pas votre mot de passe actuel."
-    f" Après {config.MAX_ECHECS} échecs, un compte est bloqué"
+BLOCAGE = (
+    f"Après {config.MAX_ECHECS} échecs, un compte est bloqué"
     f" {config.DUREE_BLOCAGE.seconds // 60} minutes."
 )
+ECHEC = f"Pseudonyme ou mot de passe incorrect. {BLOCAGE}"
+ANCIEN_FAUX = f"Ce n'est pas votre mot de passe actuel. {BLOCAGE}"
+CODE_FAUX = (
+    "Pseudonyme ou code de secours incorrect."
+    f" Après {config.MAX_ECHECS} échecs, attendez {config.DUREE_BLOCAGE.seconds // 60} minutes."
+)
+CODE_INCOMPLET = f"Un code de secours a {LONGUEUR_CODE} lettres et chiffres, en 4 groupes de 4."
 
 
 class SaisieRefusee(Exception):
@@ -54,7 +68,7 @@ class SaisieRefusee(Exception):
 
     def __init__(self, message: str, champ: str = "identifiant"):
         super().__init__(message)
-        self.champ = champ  # "identifiant", "mot_de_passe" ou "ancien"
+        self.champ = champ  # "identifiant", "mot_de_passe", "ancien" ou "code"
 
 
 def inscrire(acces: Acces, identifiant: str, mot_de_passe: str) -> Compte:
@@ -94,7 +108,7 @@ def connecter(acces: Acces, identifiant: str, mot_de_passe: str) -> Compte | Non
 
 
 def changer(acces: Acces, compte: Compte, ancien: str, nouveau: str) -> None:
-    """Change le mot de passe d'un client, qui doit écrire l'ancien.
+    """Change un mot de passe. La personne doit écrire l'ancien.
 
     Un ancien mot de passe faux compte comme un échec de connexion : une session laissée
     ouverte ne permet pas de le deviner.
@@ -103,9 +117,58 @@ def changer(acces: Acces, compte: Compte, ancien: str, nouveau: str) -> None:
         raise SaisieRefusee(refus, "mot_de_passe")
     if nouveau == ancien:
         raise SaisieRefusee("Choisissez un mot de passe différent de l'actuel.", "mot_de_passe")
-    if connecter(acces, compte.identifiant, ancien) != compte:
-        raise SaisieRefusee(ANCIEN_FAUX, "ancien")
+    _confirmer(acces, compte, ancien)
     acces.executer("changer_mot_de_passe", compte_id=compte.id, empreinte=_hacher(nouveau))
+
+
+def creer_code(acces: Acces, compte: Compte, mot_de_passe: str) -> str:
+    """Nouveau code de secours, à montrer une seule fois. Le précédent ne marche plus."""
+    _confirmer(acces, compte, mot_de_passe)
+    code = _tirer_un_code()
+    acces.executer("enregistrer_code", compte_id=compte.id, empreinte_code=_hacher(_lire(code)))
+    return code
+
+
+def recuperer(
+    acces: Acces, identifiant: str, code: str, nouveau: str
+) -> tuple[Compte, str]:
+    """Mot de passe oublié. Renvoie le compte et son nouveau code de secours.
+
+    Le refus est le même pour un pseudonyme inconnu, un compte sans code, un code faux et une
+    récupération bloquée, après le même calcul.
+    """
+    identifiant = _nettoyer(identifiant)
+    lu = _lire(code)
+    if len(lu) != LONGUEUR_CODE:  # faute de recopie : pas un essai, et rien sur le compte
+        raise SaisieRefusee(CODE_INCOMPLET, "code")
+    if refus := _refus(nouveau, identifiant):
+        raise SaisieRefusee(refus, "mot_de_passe")
+    trouve = acces.executer("chercher_code", identifiant=identifiant) or {}
+    enregistre = trouve.pop("empreinte", None)
+    demande = {"compte_id": trouve.get("id"), "juste": _verifier(lu, enregistre)}
+    suivant = _tirer_un_code()
+    if demande["juste"]:
+        demande |= {"empreinte": _hacher(nouveau), "empreinte_nouvelle": _hacher(_lire(suivant))}
+    if not acces.executer("reprendre_compte", empreinte_code=enregistre, **demande):
+        raise SaisieRefusee(CODE_FAUX, "code")
+    return Compte(**trouve), suivant
+
+
+def _confirmer(acces: Acces, compte: Compte, mot_de_passe: str) -> None:
+    """Un mot de passe faux compte comme un échec de connexion."""
+    if connecter(acces, compte.identifiant, mot_de_passe) != compte:
+        raise SaisieRefusee(ANCIEN_FAUX, "ancien")
+
+
+def _tirer_un_code() -> str:
+    signes = "".join(secrets.choice(ALPHABET) for _ in range(LONGUEUR_CODE))
+    return "-".join(re.findall("....", signes))
+
+
+def _lire(code: str) -> str:
+    """Le code sans tirets ni espaces, et les lettres confondues corrigées."""
+    signes = re.sub(r"[\s–—-]", "", code.upper()).translate(str.maketrans("OIL", "011"))
+    return signes if set(signes) <= set(ALPHABET) else ""
 
 
 def exemple_d_empreinte() -> str:
@@ -113,16 +176,26 @@ def exemple_d_empreinte() -> str:
     return _hacher(secrets.token_hex(8)).partition("$")[2]
 
 
+def exemple_de_code() -> tuple[str, str]:
+    """Vrai code au hasard, d'aucun compte, et son empreinte. Pour la page de récupération."""
+    code = _tirer_un_code()
+    return code, _hacher(_lire(code)).partition("$")[2]
+
+
 def preparer_equipe(conn: sqlite3.Connection) -> None:
     """Applique les mots de passe de `.env` aux comptes du conseiller et du responsable.
 
-    Sans la passerelle, et c'est voulu : aucun agent n'a ce droit. Un mot de passe inchangé
-    ne touche à rien, donc relancer l'application ne débloque pas un compte.
+    Seulement si `.env` a changé depuis la dernière fois : un mot de passe choisi sur « Mon
+    compte » reste, et relancer l'application ne débloque pas un compte. Pour l'équipe, `.env`
+    remplace donc le code de secours. Sans la passerelle, et c'est voulu : aucun agent n'a
+    ce droit.
     """
     fermes = equipe_fermee()
     for role, mot_de_passe in config.MOTS_DE_PASSE.items():
-        ligne = conn.execute("SELECT mot_de_passe FROM comptes WHERE id = ?", (role,)).fetchone()
-        if role not in fermes and _verifier(mot_de_passe, ligne[0]):
+        applique = conn.execute(
+            "SELECT empreinte FROM secours WHERE compte_id = ?", (role,)
+        ).fetchone()
+        if role not in fermes and applique and _verifier(mot_de_passe, applique["empreinte"]):
             continue
         empreinte = None if role in fermes else _hacher(mot_de_passe)
         with conn:
@@ -131,6 +204,13 @@ def preparer_equipe(conn: sqlite3.Connection) -> None:
                 " WHERE id = ?",
                 (empreinte, role),
             )
+            conn.execute("DELETE FROM secours WHERE compte_id = ?", (role,))
+            if empreinte:
+                conn.execute(
+                    "INSERT INTO secours (compte_id, empreinte, cree_le)"
+                    " VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime'))",
+                    (role, empreinte),
+                )
 
 
 def equipe_fermee() -> list[Role]:

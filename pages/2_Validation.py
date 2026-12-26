@@ -23,6 +23,8 @@ ANNONCES = {
 
 def trancher(validation_id: str, accepte: bool, compte: Compte) -> None:
     """Appelée par un clic, avant que la page se redessine : elle n'affiche rien elle-même."""
+    if ui.compte_ouvert() != compte:
+        return  # mot de passe changé ailleurs : `suivi` ferme la page
     try:
         ui.orchestrateur().trancher(validation_id, accepte, compte)
     except OperationInvalide:
@@ -156,6 +158,8 @@ def afficher_alertes() -> None:
 
 @st.fragment(run_every=ui.RAFRAICHISSEMENT_S)
 def suivi() -> None:
+    if ui.compte_ouvert() != compte:
+        st.rerun()
     if annonce := st.session_state.pop("annonce", None):
         st.toast(annonce)
     if compte.role == Role.CONSEILLER:

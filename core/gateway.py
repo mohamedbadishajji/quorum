@@ -50,6 +50,7 @@ DROITS: dict[Agent, frozenset[str]] = {
         "compter_tentatives", "creer_autorisation", "creer_validation",
         "bloquer_demande", "bloquer_recommandation", "creer_alerte",
         "chercher_compte", "noter_connexion", "changer_mot_de_passe",
+        "enregistrer_code", "chercher_code", "reprendre_compte",
     }),
     Agent.HUMAIN: frozenset({"trancher_validation", "demander_recommandation"}),
     Agent.ORCHESTRATEUR: frozenset({
@@ -67,7 +68,8 @@ STATUTS_FINAUX = {StatutPaiement.REUSSI, StatutPaiement.REFUSE, StatutPaiement.E
 # en résume, n'y sont recopiés.
 # Un pseudonyme ou une empreinte non plus.
 NON_JOURNALISES = {
-    "texte", "besoins", "motivations", "resume", "nom", "identifiant", "empreinte",
+    "texte", "besoins", "motivations", "resume", "nom", "identifiant",
+    "empreinte", "empreinte_code", "empreinte_nouvelle",
 }  # fmt: skip
 
 
@@ -363,33 +365,98 @@ class Passerelle:
         d'essais lancés en même temps ne donnent pas plus de chances.
         """
         compte = self._ligne("SELECT echecs, bloque_jusqu_a FROM comptes WHERE id = ?", compte_id)
-        if compte is None or (compte["bloque_jusqu_a"] or "") > self._maintenant():
+        if compte is None or self._est_bloque(compte):
             return False
-        echecs, bloque_jusqu_a = 0 if juste else compte["echecs"] + 1, None
-        if echecs >= config.MAX_ECHECS:
-            echecs = 0
-            bloque_jusqu_a = (self._horloge() + config.DUREE_BLOCAGE).isoformat()
-            self._creer_alerte(
-                Regle.CONNEXION,
-                f"{config.MAX_ECHECS} mots de passe faux : compte bloqué"
-                f" {config.DUREE_BLOCAGE.seconds // 60} minutes",
-                compte_id=compte_id,
-            )
+        echecs, fin = 0, None
+        if not juste:
+            echecs, fin = self._compter_echec(compte, compte_id, "mots de passe faux : compte bloqué")
         self._conn.execute(
             "UPDATE comptes SET echecs = ?, bloque_jusqu_a = ? WHERE id = ?",
-            (echecs, bloque_jusqu_a, compte_id),
+            (echecs, fin, compte_id),
         )
         return juste
 
+    def _est_bloque(self, ligne: sqlite3.Row) -> bool:
+        return (ligne["bloque_jusqu_a"] or "") > self._maintenant()
+
+    def _compter_echec(
+        self, ligne: sqlite3.Row, compte_id: str, raison: str
+    ) -> tuple[int, str | None]:
+        """Nouveau nombre d'échecs et fin du blocage. Le dernier permis crée une alerte."""
+        echecs = ligne["echecs"] + 1
+        if echecs < config.MAX_ECHECS:
+            return echecs, None
+        self._creer_alerte(
+            Regle.CONNEXION,
+            f"{config.MAX_ECHECS} {raison} {config.DUREE_BLOCAGE.seconds // 60} minutes",
+            compte_id=compte_id,
+        )
+        return 0, (self._horloge() + config.DUREE_BLOCAGE).isoformat()
+
     def _changer_mot_de_passe(self, compte_id: str, empreinte: str) -> None:
-        """Ni l'équipe, dont les mots de passe viennent de `.env`, ni un client de la démo."""
+        """Pas un compte sans mot de passe : client de la démo, ou équipe fermée dans `.env`."""
         change = self._conn.execute(
-            "UPDATE comptes SET mot_de_passe = ?"
-            " WHERE id = ? AND role = 'client' AND mot_de_passe IS NOT NULL",
+            "UPDATE comptes SET mot_de_passe = ? WHERE id = ? AND mot_de_passe IS NOT NULL",
             (empreinte, compte_id),
         )
         if not change.rowcount:
-            raise OperationInvalide("ce compte n'a pas de mot de passe à changer ici")
+            raise OperationInvalide("ce compte n'a pas de mot de passe à changer")
+
+    def _enregistrer_code(self, compte_id: str, empreinte_code: str) -> None:
+        """Code de secours d'un client inscrit. Il remplace le précédent."""
+        cree = self._conn.execute(
+            "INSERT OR REPLACE INTO secours (compte_id, empreinte, cree_le) SELECT id, ?, ?"
+            " FROM comptes WHERE id = ? AND role = 'client' AND mot_de_passe IS NOT NULL",
+            (empreinte_code, self._maintenant(), compte_id),
+        )
+        if not cree.rowcount:
+            raise OperationInvalide("ce compte ne peut pas avoir de code de secours")
+
+    def _chercher_code(self, identifiant: str) -> dict | None:
+        """Contient l'empreinte du code : à comparer, jamais à afficher."""
+        compte = self._ligne(
+            "SELECT c.id, c.identifiant, c.role, c.client_id, s.empreinte FROM comptes c"
+            " JOIN secours s ON s.compte_id = c.id WHERE c.cle = ? AND c.role = 'client'",
+            identifiant.casefold(),
+        )
+        return compte and dict(compte)
+
+    def _reprendre_compte(
+        self,
+        compte_id: str | None,
+        juste: bool,
+        empreinte_code: str | None = None,
+        empreinte: str | None = None,
+        empreinte_nouvelle: str | None = None,
+    ) -> bool:
+        """Change le mot de passe si le code est juste, et remplace ce code.
+
+        Tout est vérifié ici, dans une même transaction : le blocage, et le fait que
+        `empreinte_code` est toujours le code du compte. Il ne sert donc qu'une fois. Un
+        compte bloqué par des mots de passe faux est débloqué : la personne a son code.
+        """
+        secours = self._ligne(
+            "SELECT s.echecs, s.bloque_jusqu_a FROM secours s JOIN comptes c ON c.id = s.compte_id"
+            " WHERE c.id = ? AND c.role = 'client' AND s.empreinte = ?",
+            compte_id, empreinte_code,
+        )  # fmt: skip
+        if secours is None or self._est_bloque(secours):
+            return False
+        if not juste:
+            echecs, fin = self._compter_echec(
+                secours, compte_id, "codes de secours faux : récupération bloquée"
+            )
+            self._conn.execute(
+                "UPDATE secours SET echecs = ?, bloque_jusqu_a = ? WHERE compte_id = ?",
+                (echecs, fin, compte_id),
+            )
+            return False
+        self._changer_mot_de_passe(compte_id, empreinte)
+        self._conn.execute(
+            "UPDATE comptes SET echecs = 0, bloque_jusqu_a = NULL WHERE id = ?", (compte_id,)
+        )
+        self._enregistrer_code(compte_id, empreinte_nouvelle)
+        return True
 
     # --- Payment ---
 

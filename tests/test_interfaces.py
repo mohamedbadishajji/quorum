@@ -195,11 +195,10 @@ def test_seule_security_change_un_mot_de_passe(p, orch):
         )
 
 
-@pytest.mark.parametrize("cas", ["equipe", "demo", "inconnu"])
+@pytest.mark.parametrize("cas", ["equipe_fermee", "demo", "inconnu"])
 def test_mot_de_passe_que_l_application_ne_change_pas(p, orch, conn, cas):
-    """Ceux de l'équipe viennent de `.env`, et un client de démonstration n'en a pas."""
-    conn.execute("UPDATE comptes SET mot_de_passe = 'c$d' WHERE role = 'conseiller'")
-    compte_id = {"equipe": Role.CONSEILLER, "demo": orch.essayer("Nour T.").id, "inconnu": "x"}[cas]
+    """Un compte fermé dans `.env` ne se rouvre pas ici, et un client de démo n'en a pas."""
+    compte_id = {"equipe_fermee": Role.CONSEILLER, "demo": orch.essayer("Nour T.").id, "inconnu": "x"}[cas]
     avant = [tuple(ligne) for ligne in conn.execute("SELECT * FROM comptes")]
     with pytest.raises(OperationInvalide):
         p.pour(Agent.SECURITY).executer(
@@ -226,7 +225,7 @@ def ordre(at) -> list[str]:
 def test_erreur_sous_le_bon_champ_de_mon_compte(inscrit, ancien, nouveau, attendu):
     at = ouvrir(MON_COMPTE, inscrit)
     remplir(at, ancien, nouveau)
-    assert ordre(at) == attendu
+    assert ordre(at)[:3] == attendu, "le quatrième champ est celui du code de secours"
 
 
 @pytest.mark.parametrize(
@@ -253,7 +252,7 @@ def remplir(at, ancien, nouveau):
 def test_page_mon_compte_change_le_mot_de_passe(lire, inscrit):  # noqa: F811
     at = remplir(ouvrir(MON_COMPTE, inscrit), SECRET, NOUVEAU)
     assert "Mot de passe changé" in at.success[0].value
-    assert [champ.value for champ in at.text_input] == ["", ""], "rien ne reste à l'écran"
+    assert {champ.value for champ in at.text_input} == {""}, "rien ne reste à l'écran"
     assert at.session_state["compte_id"] == inscrit.id
     orch = Orchestrateur(lire)
     assert orch.connecter("Salma", NOUVEAU) and orch.connecter("Salma", SECRET) is None
@@ -268,14 +267,15 @@ def test_changement_demande_l_ancien(lire, inscrit):  # noqa: F811
 def test_double_clic_sur_le_changement(lire, inscrit):  # noqa: F811
     """Le deuxième clic ne reproche pas à l'ancien mot de passe d'avoir changé."""
     at = ouvrir(MON_COMPTE, inscrit)
-    etat = at.session_state["changement"]
+    etat = at.session_state["reglages"]
 
     class PremierClic:
         """Il termine pendant que le deuxième attend son tour."""
 
         def __enter__(self):
             ui.orchestrateur().changer_mot_de_passe(inscrit, SECRET, NOUVEAU)
-            etat.nombre += 1
+            at.session_state["sceau"].valeur = ui.lire_sceau(inscrit.id)
+            etat.nombre, etat.change = etat.nombre + 1, True
 
         def __exit__(self, *erreur):
             return None
@@ -284,13 +284,6 @@ def test_double_clic_sur_le_changement(lire, inscrit):  # noqa: F811
     remplir(at, SECRET, NOUVEAU)
     assert not at.error and "Mot de passe changé" in at.success[0].value
     assert compter(lire, "comptes", echecs=0) == compter(lire, "comptes")
-
-
-@pytest.mark.parametrize("compte", [CONSEILLER, RESPONSABLE], ids=lambda c: c.role)
-def test_equipe_change_le_sien_dans_env(compte):
-    at = ouvrir(MON_COMPTE, compte)
-    assert not at.text_input
-    assert f"MOT_DE_PASSE_{compte.role.upper()}" in tout(at)
 
 
 def test_client_de_demonstration_sans_mot_de_passe():
@@ -346,11 +339,12 @@ def test_decor_ne_recoit_jamais_la_saisie():
 
 def test_decor_ne_renvoie_rien():
     """Le script voit les champs du formulaire : il ne doit rien envoyer, et du mot de passe
-    il ne lit que la longueur."""
+    et du code il ne lit que la longueur."""
     code = (DECOR / "portail.js").read_text("utf-8")
     for interdit in ("setTriggerValue", "setStateValue", "localStorage", "console.log"):
         assert interdit not in code
     assert re.findall(r"secret\.value(\.\w+)?", code) == [".length"]
+    assert re.findall(r"\bcode\.value(.*)", code) == ['.replace(/[^0-9a-z]/gi, "").length : 0,']
 
 
 def test_regles_de_la_scene_viennent_du_code():

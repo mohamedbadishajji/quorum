@@ -4,12 +4,13 @@ import json
 import shutil
 import tomllib
 from contextlib import closing
+from types import SimpleNamespace
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from conftest import CONSEILLER, QWEN, RESPONSABLE, client, compter
-from core import config, ui
+from core import comptes, config, ui
 from core.db import connecter, initialiser, recreer
 from core.equipe import AGENTS
 from core.gateway import DROITS, Passerelle
@@ -26,8 +27,9 @@ CONNEXION = "pages/4_Connexion.py"
 INSCRIPTION = "pages/5_Inscription.py"
 MES_ACHATS = "pages/6_Mes_achats.py"
 MON_COMPTE = "pages/7_Mon_compte.py"
+OUBLI = "pages/8_Mot_de_passe_oublie.py"
 DU_CLIENT = [CLIENT, MES_ACHATS, MON_COMPTE]  # ouvertes par défaut avec le client 1
-PAGES = [ACCUEIL, VALIDATION, DASHBOARD, CONNEXION, INSCRIPTION, *DU_CLIENT]
+PAGES = [ACCUEIL, VALIDATION, DASHBOARD, CONNEXION, INSCRIPTION, OUBLI, *DU_CLIENT]
 EQUIPE = {VALIDATION: CONSEILLER, DASHBOARD: RESPONSABLE}
 
 
@@ -60,7 +62,11 @@ def ouvrir(page: str, compte: Compte | None = ..., scenario: str = "client1") ->
         compte = EQUIPE.get(page)
     at = AppTest.from_file(str(config.RACINE / ACCUEIL), default_timeout=20)
     if compte is not None:
+        with closing(connecter(config.CHEMIN_DB)) as c:
+            initialiser(c)
+            comptes.preparer_equipe(c)
         at.session_state["compte_id"] = compte.id
+        at.session_state["sceau"] = SimpleNamespace(valeur=ui.lire_sceau(compte.id))
         at.session_state["scenario"] = scenario
     if page != ACCUEIL:
         at.switch_page(page)
@@ -87,6 +93,12 @@ def fil(at: AppTest) -> list[tuple[str, str]]:
     return [(m.name, t.value.replace("\u00a0", " ")) for m in at.chat_message for t in m.text]
 
 
+def en_memoire(at: AppTest) -> str:
+    """Tout ce que Streamlit garde pour cet onglet, champs des formulaires compris."""
+    etat = at.session_state._state._state
+    return str([etat[cle] for cle in etat._keys()])
+
+
 def composant(at: AppTest, nom: str) -> str | None:
     """Données JSON envoyées à un composant dessiné par nous, ou None s'il est absent."""
     return next(iter(composants(at, nom)), None)
@@ -110,7 +122,7 @@ def tout(at: AppTest) -> str:
     """Tout ce qui est écrit sur la page."""
     blocs = (at.title, at.subheader, at.markdown, at.caption, at.text, at.info, at.warning)
     tables = [str(d.value.to_dict()) for d in at.dataframe]
-    noms = ("enseigne", "portail", "pile", "pieces", "badge")
+    noms = ("enseigne", "portail", "pile", "pieces", "badge", "code")
     dessine = [t for nom in noms for c in composants(at, nom) for t in ecrits(json.loads(c))]
     ecrit = [str(e.value) for bloc in blocs for e in bloc] + tables + dessine
     return "\n".join(ecrit).replace("\u00a0", " ")

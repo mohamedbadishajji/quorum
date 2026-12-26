@@ -6,6 +6,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import streamlit as st
 
@@ -30,6 +31,7 @@ CLIENT = "pages/1_Client.py"
 CONNEXION = "pages/4_Connexion.py"
 INSCRIPTION = "pages/5_Inscription.py"
 MON_COMPTE = "pages/7_Mon_compte.py"  # dans la fenêtre du compte : la barre est pleine
+OUBLI = "pages/8_Mot_de_passe_oublie.py"  # lien sous le formulaire de connexion
 # (page, nom, icône, rôles qui voient le lien). None : une personne sans compte ouvert.
 # Le menu ne protège rien : chaque page appelle `exiger`, et la passerelle vérifie le rôle.
 MENU = (
@@ -159,6 +161,9 @@ ACTIONS = {
     "chercher_compte": "Compte cherché",
     "noter_connexion": "Connexion vérifiée",
     "changer_mot_de_passe": "Mot de passe changé",
+    "enregistrer_code": "Code de secours créé",
+    "chercher_code": "Code de secours cherché",
+    "reprendre_compte": "Récupération vérifiée",
     "creer_conversation": "Conversation ouverte",
     "changer_etape": "Étape changée",
     "ecrire_message": "Message écrit",
@@ -269,13 +274,26 @@ def entete(titre: str, resume: str, agents: list[Agent]) -> None:
 def compte_ouvert() -> Compte | None:
     """Compte connecté dans cet onglet, ou None.
 
-    La session garde seulement son identifiant : le rôle est relu dans la base à chaque fois.
+    La session garde seulement son identifiant et le sceau de son mot de passe : le rôle est
+    relu dans la base à chaque fois. Un mot de passe changé ailleurs ferme donc cet onglet.
     """
+    compte_id = st.session_state.get("compte_id")
+    sceau = st.session_state.get("sceau")
+    if sceau is None or sceau.valeur != lire_sceau(compte_id):
+        return None
     compte = lire_ligne(
-        "SELECT id, identifiant, role, client_id FROM comptes WHERE id = ?",
-        st.session_state.get("compte_id"),
+        "SELECT id, identifiant, role, client_id FROM comptes WHERE id = ?", compte_id
     )
     return compte and Compte(**compte)
+
+
+def lire_sceau(compte_id: str | None) -> str | None:
+    """Ce qui change avec le mot de passe, sans rien en dire : le sel tiré au hasard.
+
+    Nul pour un client de la démonstration, qui n'a pas de mot de passe.
+    """
+    ligne = lire_ligne("SELECT substr(mot_de_passe, 1, 32) FROM comptes WHERE id = ?", compte_id)
+    return ligne and ligne[0]
 
 
 def ouvrir_session(compte: Compte, scenario: str | None = None) -> None:
@@ -286,8 +304,19 @@ def ouvrir_session(compte: Compte, scenario: str | None = None) -> None:
     """
     st.session_state.clear()
     st.session_state.scenario = scenario
+    st.session_state.sceau = SimpleNamespace(valeur=lire_sceau(compte.id))
     st.session_state.compte_id = compte.id
     st.switch_page(ARRIVEES[compte.role])
+
+
+def montrer_le_code(code: str) -> bool:
+    """Affiche un nouveau code de secours. Renvoie True quand la personne l'a noté."""
+    decor.code(code)
+    st.markdown(
+        "Ce code s'affiche **une seule fois**. Il ouvre votre compte si vous oubliez votre mot"
+        " de passe : notez-le et ne le donnez à personne, même à Ora."
+    )
+    return st.button("J'ai noté mon code", type="primary", key="noter", width="stretch")
 
 
 def exiger(*roles: Role) -> Compte:

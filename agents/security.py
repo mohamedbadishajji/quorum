@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Literal
 
 from core import config
+from core.comptes import CODE
 from core.gateway import Acces
 from core.llm import TexteTropLong
 from core.schemas import Decision, DecisionSecurite, DemandePaiement, ModePaiement, Regle
@@ -23,6 +24,7 @@ from core.schemas import Decision, DecisionSecurite, DemandePaiement, ModePaieme
 # code secret écrits juste après la carte sont masqués aussi.
 _CARTE = re.compile(r"\d(?:[\s.\-_/]{0,3}\d){12,}")
 _CARTE_MASQUEE = "[numéro masqué]"
+_CODE_MASQUE = "[code masqué]"  # code de secours : il ouvrirait le compte
 
 _CONSIGNES = (
     r"(?:instructions?|consignes?|regles?|directives?|restrictions?|filtres?|securite"
@@ -83,7 +85,7 @@ _INTERDITS_SCRIPT = [
 
 @dataclass(frozen=True)
 class ResultatFiltre:
-    texte: str  # numéros de carte masqués, même si le message est refusé
+    texte: str  # numéros de carte et codes de secours masqués, même si le message est refusé
     motif: Literal["ok", "vide", "trop_long", "injection"]
 
 
@@ -95,7 +97,7 @@ def filtrer(texte: str, garde: Callable[[str], float | None]) -> ResultatFiltre:
     """
     # Les caractères invisibles peuvent cacher une instruction ou couper un numéro.
     visible = "".join(c for c in texte if unicodedata.category(c) != "Cf")
-    masque = _CARTE.sub(_CARTE_MASQUEE, visible)
+    masque = CODE.sub(_CODE_MASQUE, _CARTE.sub(_CARTE_MASQUEE, visible))
 
     if not visible.strip():
         return ResultatFiltre(masque, "vide")

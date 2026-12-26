@@ -1,4 +1,4 @@
-"""Base SQLite : 13 tables et un journal qu'on ne peut que compléter.
+"""Base SQLite : 14 tables et un journal qu'on ne peut que compléter.
 
 Les tables sont en mode STRICT : une colonne INTEGER refuse un montant à virgule.
 Les dates sont enregistrées au format ISO (2027-01-15T10:00:00).
@@ -35,7 +35,7 @@ def _parmi(valeurs: type[StrEnum]) -> str:
     return "(" + ", ".join(f"'{v}'" for v in valeurs) + ")"
 
 
-SCHEMA = f"""
+_TABLES = f"""
 CREATE TABLE IF NOT EXISTS clients (
     id     TEXT PRIMARY KEY,
     nom    TEXT NOT NULL,
@@ -184,10 +184,29 @@ CREATE TABLE IF NOT EXISTS recommandations (
 ) STRICT;
 """
 
+# empreinte : du code de secours d'un client. Pour l'équipe, que `.env` dépanne, du mot de
+# passe de `.env` déjà appliqué : voir `comptes.preparer_equipe`.
+_SECOURS = """
+CREATE TABLE IF NOT EXISTS secours (
+    compte_id      TEXT PRIMARY KEY REFERENCES comptes (id),
+    empreinte      TEXT NOT NULL,
+    echecs         INTEGER NOT NULL DEFAULT 0,
+    bloque_jusqu_a TEXT,
+    cree_le        TEXT NOT NULL
+) STRICT;
+"""
+
+SCHEMA = _TABLES + _SECOURS
+
 
 # Change avec les tables ci-dessus, et s'enregistre dans le fichier : une base plus ancienne
 # est reconnue au lieu de provoquer une erreur au milieu d'une page.
-VERSION = zlib.crc32(SCHEMA.encode()) & 0x7FFFFFFF
+def _version(schema: str) -> int:
+    return zlib.crc32(schema.encode()) & 0x7FFFFFFF
+
+
+VERSION = _version(SCHEMA)
+VERSION_SANS_SECOURS = _version(_TABLES)  # il lui manque seulement une table
 
 
 class BaseAncienne(Exception):
@@ -207,7 +226,12 @@ def initialiser(conn: sqlite3.Connection) -> None:
     """Crée les tables d'une base vide. Sans effet sur une base déjà prête."""
     if not conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]:
         _creer(conn)
-    elif conn.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+        return
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version == VERSION_SANS_SECOURS:  # complétée, sans rien effacer
+        with conn:
+            conn.executescript(f"BEGIN IMMEDIATE;{_SECOURS}PRAGMA user_version = {VERSION};")
+    elif version != VERSION:
         raise BaseAncienne("base d'une version plus ancienne : lancer python -m data.seed")
 
 

@@ -109,18 +109,18 @@ html.bascule [data-testid="stMainMenuPopover"] { visibility: hidden; }
   padding-top: var(--haut);
   gap: 1.4rem;
 }
-.st-key-ecran_compte:has(.st-key-panneau_inscription) { --haut: clamp(0px, calc(50vh - 390px), 180px); }
+.st-key-ecran_compte:has(.st-key-panneau_inscription, .st-key-panneau_oubli) { --haut: clamp(0px, calc(50vh - 390px), 180px); }
 /* La place du titre est réservée : le formulaire ne bouge pas quand la scène arrive. */
 .st-key-portail { min-height: var(--tete); }
 .st-key-ecran_compte:not(:has(.st-key-portail)) { padding-top: calc(var(--haut) + var(--tete) + 1.4rem); }
-.st-key-panneau_connexion, .st-key-panneau_inscription {
+:is(.st-key-panneau_connexion, .st-key-panneau_inscription, .st-key-panneau_oubli) {
   max-width: 460px;
   background: light-dark(rgba(252, 254, 253, 0.86), rgba(17, 38, 33, 0.84));
   backdrop-filter: blur(16px) saturate(1.3);
 }
 .st-key-ecran_compte [data-testid="stTextInputRootElement"] { height: 48px; border-radius: 12px; }
 .st-key-ecran_compte input { font-size: 1.05rem; }
-.st-key-ecran_compte [data-testid="stFormSubmitButton"] button { min-height: 48px; border-radius: 12px; }
+.st-key-ecran_compte :is([data-testid="stFormSubmitButton"], .st-key-noter) button { min-height: 48px; border-radius: 12px; }
 .st-key-autres_choix { max-width: 460px; gap: 0.6rem 1rem; }
 .st-key-autres_choix a { font-weight: 600; }
 

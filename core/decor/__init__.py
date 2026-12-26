@@ -51,6 +51,9 @@ _pieces = st.components.v2.component(
 _badge = st.components.v2.component(
     "badge", html=_texte("badge.html"), css=_texte("badge.css"), js=_texte("badge.js")
 )
+_code = st.components.v2.component(
+    "code", html=_texte("code.html"), css=_texte("code.css"), js=_texte("code.js")
+)
 _voix = st.components.v2.component(
     "voix",
     html='<div class="place"></div>',
@@ -80,12 +83,19 @@ def ecouter(agent: Agent, texte: str, cle: str) -> None:
 
 
 def portail(
-    scene: str, titre: str, resume: str, visites: list[Agent], refus: int = 0, regles: dict | None = None
+    scene: str,
+    titre: str,
+    resume: str,
+    visites: list[Agent],
+    refus: int = 0,
+    regles: dict | None = None,
+    ouvert: bool = False,
 ) -> None:
     """Page de compte : le titre, devant une scène 3D qui réagit au formulaire et au défilement.
 
-    `scene` vaut « porte » (Aegis garde l'entrée) ou « quorum » (chaque caractère tapé fait
-    entrer un agent). `visites` : les agents que la caméra va voir pendant le défilement.
+    `scene` vaut « porte » (Aegis garde l'entrée), « quorum » (chaque caractère tapé fait
+    entrer un agent) ou « coffre » (le code tourne le cercle, et `ouvert` l'allume).
+    `visites` : les agents que la caméra va voir pendant le défilement.
     La scène ne reçoit jamais ce que la personne écrit.
     """
     with st.container(key="portail"):
@@ -93,7 +103,7 @@ def portail(
             key="scene",
             data={
                 "scene": scene, "titre": titre, "resume": resume, "visites": visites,
-                "refus": refus, "regles": regles,
+                "refus": refus, "regles": regles, "ouvert": ouvert,
             },
         )  # fmt: skip
 
@@ -115,6 +125,11 @@ def pieces(parts: list[dict], cle: str) -> None:
 def badge(nom: str, role: str, depuis: str, agent: Agent) -> None:
     """Badge d'accès de la personne connectée, suspendu et incliné vers la souris."""
     _badge(key="badge", data={"nom": nom, "role": role, "depuis": depuis, "agent": agent})
+
+
+def code(valeur: str) -> None:
+    """Code de secours, sur une plaque dont les volets se retournent un par un."""
+    _code(key="code", data={"code": valeur})
 
 
 def accueil(recit: dict) -> str | None:

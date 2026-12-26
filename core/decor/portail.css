@@ -27,6 +27,7 @@ h1 { font-size: clamp(2.1rem, 4.4vw, 4rem); line-height: 1.04; }
   /* La scène occupe le haut de l'écran, le formulaire commence dessous. */
   .portail { padding-top: 27vh; padding-top: 27dvh; }
   .sans-decor { padding-top: 0; }
+  h1 { font-size: min(2.1rem, 8.2vw); } /* « Mot de passe oublié » tient sur une ligne à 360 px */
   .resume { margin-top: 0.5rem; font-size: 1rem; }
   .etat { font-size: 0.875rem; }
 }

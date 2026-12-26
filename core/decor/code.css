@@ -1,0 +1,54 @@
+/* Code de secours : une plaque de seize volets, comme un tableau de départs. */
+:host, .stBidiComponentIsolated { display: block; }
+.plaque {
+  container-type: inline-size;
+  box-sizing: border-box;
+  scroll-margin-top: 136px; /* sous la barre et le titre de la carte */
+  padding: 1.2rem 1.2rem 1rem;
+  border-radius: 16px;
+  font-family: var(--st-font, sans-serif);
+  color: #eaf6f2;
+  background: linear-gradient(150deg, #0c5b50, #0a3d36 58%, #0b2f2a);
+  box-shadow: 0 0 0 1px rgba(140, 220, 205, 0.24), 0 24px 44px -28px rgba(4, 40, 33, 0.85);
+}
+p { margin: 0; }
+.lu { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.code { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.7rem 3.2cqw; }
+.groupe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; perspective: 500px; }
+.volet {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 2.5rem;
+  border-radius: 5px;
+  font-family: var(--titre);
+  font-size: clamp(1.05rem, 5cqw, 1.7rem);
+  font-weight: 680;
+  line-height: 1;
+  background: #06211c;
+  transform-origin: 50% 50%;
+}
+.volet::after { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: rgba(234, 246, 242, 0.16); }
+button {
+  min-height: 44px;
+  margin-top: 0.9rem;
+  padding: 0 1.1rem;
+  border: 1px solid rgba(190, 255, 238, 0.42);
+  border-radius: 99px;
+  font: 600 1rem var(--st-font, sans-serif);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+button:active { transform: scale(0.97); }
+button:focus-visible { outline: 3px solid #eaf6f2; outline-offset: 3px; }
+@media (hover: hover) { button:hover { background: rgba(190, 255, 238, 0.14); } }
+.avis { min-height: 1.5em; margin-top: 0.45rem; font-size: 0.95rem; line-height: 1.5; color: #bfe0d8; }
+
+/* Sur un téléphone, deux groupes par ligne : les caractères restent lisibles. */
+@container (max-width: 340px) {
+  .code { grid-template-columns: repeat(2, 1fr); gap: 0.7rem 1rem; }
+  .volet { font-size: 1.35rem; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }

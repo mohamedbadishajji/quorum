@@ -1,8 +1,8 @@
 // Pages de compte : la scène réagit au formulaire, puis le défilement déplace la caméra.
 // Collé à la suite de `monde.js`, `lettres.js` et `cercle.js` par `core/decor/__init__.py`.
 //
-// Ce script voit les champs du formulaire. Il n'envoie rien, ne garde rien, et du mot de
-// passe il lit seulement la longueur.
+// Ce script voit les champs du formulaire. Il n'envoie rien, ne garde rien, et il compte
+// seulement les caractères du mot de passe et du code de secours.
 
 const PORTAILS = new WeakMap();
 const ARRIVEE_MS = 1700;
@@ -15,7 +15,7 @@ export default function ({ data, parentElement }) {
   let portail = PORTAILS.get(parentElement);
   if (portail?.scene !== data.scene) {
     portail?.arreter();
-    portail = new (data.scene === "porte" ? Porte : Quorum)(parentElement, data);
+    portail = new { porte: Porte, quorum: Quorum, coffre: Coffre }[data.scene](parentElement, data);
     PORTAILS.set(parentElement, portail);
   }
   portail.actualiser(data);
@@ -33,7 +33,7 @@ class Portail extends Voyage {
     this.refus = refus;
     this.racine = parent.querySelector(".portail");
     this.etat = this.racine.querySelector(".etat");
-    this.saisie = { champ: null, nom: 0, nomJuste: false, secret: 0 };
+    this.saisie = { champ: null, nom: 0, nomJuste: false, secret: 0, code: 0 };
     this.suivis = {}; // valeurs qui rejoignent leur but en douceur
     this.debut = calme() ? -Infinity : performance.now() + 100;
     this.racine.querySelector(".resume").textContent = resume;
@@ -71,14 +71,15 @@ class Portail extends Voyage {
 
   lire(actif) {
     const champ = (type) => document.querySelector(`.st-key-ecran_compte input[autocomplete$="${type}"]`);
-    const [nom, secret] = [champ("username"), champ("password")];
+    const [nom, secret, code] = [champ("username"), champ("password"), champ("off")];
     if (!nom || !secret) return;
     const pseudonyme = nom.value.normalize("NFC").trim();
     this.saisie = {
-      champ: actif === nom ? "nom" : actif === secret ? "secret" : null,
+      champ: { username: "nom", off: "code" }[actif?.autocomplete] ?? (actif === secret ? "secret" : null),
       nom: pseudonyme.length,
       nomJuste: Boolean(this.motif?.test(pseudonyme)),
       secret: secret.value.length,
+      code: code ? code.value.replace(/[^0-9a-z]/gi, "").length : 0,
     };
     this.envoi = undefined;
     this.noter();
@@ -92,8 +93,10 @@ class Portail extends Voyage {
     this.atelier?.demander();
   }
 
-  actualiser({ refus, regles }) {
-    if (regles) {
+  actualiser({ refus, regles, ouvert }) {
+    this.ouvert = ouvert;
+    this.crans = regles?.code;
+    if (regles?.pseudonyme) {
       this.motif = new RegExp(`^(?:${regles.pseudonyme})$`);
       this.minimum = regles.minimum;
     }
@@ -316,5 +319,67 @@ class Quorum extends Portail {
     const texte = entres === ORDRE.length ? "Quorum réuni" : `${entres} agent${entres > 1 ? "s" : ""} sur ${ORDRE.length}`;
     const [x, , z] = unitaire([scene.oeil[0], 0, scene.oeil[2]]);
     return { texte, point: [x * 1.55, 0, z * 1.55] };
+  }
+}
+
+// --- Mot de passe oublié : le cercle des agents est le cadran d'un coffre ---
+
+const CRAN = PAS / 2;
+
+class Coffre extends Portail {
+  accueillir() {
+    const { etroit, format } = this;
+    return {
+      oeil: etroit ? [0, 7.6, 12.4] : [0, 6.9, 11.2], cible: [0, 0.2, 0], focale: etroit ? 0.98 : 1.95 * Math.min(1, format / 1.6),
+      decalage: etroit ? [0, 0.68] : [0.36 * format, -0.06], message: [0, 0.5, 2.6], puissance: 2,
+    };
+  }
+
+  // Quatre crans à droite, quatre à gauche. Après 16 crans, chacun est revenu à sa place.
+  cadran() {
+    const crans = this.ouvert ? this.crans : Math.min(this.crans, this.saisie.code);
+    let angle = 0;
+    for (let n = 0; n < crans; n++) angle += Math.floor(n / 4) % 2 ? -CRAN : CRAN;
+    return { crans, angle, complet: crans === this.crans };
+  }
+
+  jouer(scene, { maintenant, ecart, arrivee, pres }) {
+    const { angle, complet } = this.cadran();
+    const non = this.ouvert ? 0 : this.impulsion(this.non, REFUS_MS, maintenant);
+    const attend = !this.ouvert && this.envoi !== undefined && maintenant - this.envoi < 4000;
+    const tour = this.suivre("tour", angle, ecart, 120) + Math.sin((1 - non) * 26) * 0.2 * non * non;
+    const dos = this.suivre("dos", this.saisie.champ === "secret" && !attend && !non && !this.ouvert ? 1 : 0, ecart, 190);
+    const pret = this.suivre("pret", complet ? 1 : 0, ecart, 260);
+    const ouvre = this.suivre("ouvre", this.ouvert ? 1 : 0, ecart, 420);
+    const saut = Math.sin(Math.PI * this.impulsion(this.saut, 240, maintenant));
+
+    ORDRE.forEach((_, k) => {
+      const [x, , z] = autour(k * PAS + tour * pres, RAYON, 0);
+      const chute = (1 - entrer(borner(arrivee * 1.7 - 0.08 * k))) * 7 * pres;
+      scene.billes[k + 1] = [x, TAILLE + chute, z, TAILLE];
+      // Chacun suit la caméra pendant que le cadran tourne, et se retourne pour le mot de passe.
+      const regard = Math.atan2(scene.oeil[0] - x, scene.oeil[2] - z) - scene.lacets[k + 1];
+      scene.lacets[k + 1] += (Math.atan2(Math.sin(regard), Math.cos(regard)) + Math.PI * dos) * pres;
+      scene.eclats[k + 1] = Math.max(scene.eclats[k + 1], pres * (0.55 * pret * (1 - dos) + 0.4 * ouvre + non * 0.8));
+    });
+    // La lumière est le repère du cadran. Quand le code est juste, elle sort du centre.
+    const centre = 1.05 + (1 - entrer(arrivee)) * 7 * pres;
+    scene.billes[0] = [0, centre, 0, 1.05];
+    scene.eclats[0] = pres * ouvre * 0.9;
+    const repere = melanger([0, 0.5 + saut * 0.25, 2.75], [0, 3.4, 0.4], ouvre);
+    scene.message = melanger(scene.message, repere, pres);
+    scene.puissance = melanger(scene.puissance, 1.7 + saut * 0.9 + pret * 1.1 + ouvre * 2.4, pres);
+    scene.teinte = melanger(LUMIERE, REFUS, borner(non * 2) * pres);
+    if (attend) this.remue = true;
+  }
+
+  legende(scene) {
+    const { crans, complet } = this.cadran();
+    const refuse = this.non !== undefined && performance.now() - this.non < 4000 && this.saisie.champ !== "code";
+    const texte = this.ouvert ? "Compte rouvert" : this.envoi !== undefined ? "Aegis vérifie" : refuse ? "Aegis a dit non"
+      : this.saisie.champ === "secret" ? "Personne ne regarde" : complet ? "Combinaison complète" : `Cran ${crans} sur ${this.crans}`;
+    const [x, , z] = unitaire([scene.oeil[0], 0, scene.oeil[2]]);
+    const loin = this.etroit ? RAYON : 6; // sur un téléphone, le titre commence juste dessous
+    return { texte, point: [x * loin, 0, z * loin] };
   }
 }

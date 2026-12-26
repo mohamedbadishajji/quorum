@@ -25,6 +25,7 @@ from test_pages import (
     cliquer,
     composant,
     ecrire,
+    en_memoire,
     fil,
     lire,  # noqa: F401
     ouvrir,
@@ -213,12 +214,6 @@ def test_trois_onglets_trois_roles(mots_de_passe):
 
 def test_mot_de_passe_oublie_apres_la_connexion(mots_de_passe):
     """Ni dans la session, ni dans l'état du champ que Streamlit garde en mémoire."""
-
-
-    def en_memoire(at) -> str:
-        etat = at.session_state._state._state
-        return str([etat[cle] for cle in etat._keys()])
-
     faux = remplir(ouvrir(CONNEXION), "conseiller", "un-mot-faux", "Se connecter")
     assert "un-mot-faux" in en_memoire(faux), "le champ le garde encore pour l'afficher"
     at = remplir(faux, "conseiller", mots_de_passe[Role.CONSEILLER], "Se connecter")
@@ -231,6 +226,7 @@ def test_mot_de_passe_oublie_apres_la_connexion(mots_de_passe):
 
 def test_inscription_puis_retour(lire):  # noqa: F811
     at = remplir(ouvrir(INSCRIPTION), "Salma", SECRET, "Créer mon compte")
+    cliquer(at, "J'ai noté mon code")
     assert at.chat_input, "connecté tout de suite, sur la page Client"
     ecrire(at, "Bonjour, je débute.")
     cliquer(at, "Se déconnecter")
@@ -256,21 +252,27 @@ def test_inscription_refusee_avec_une_explication(lire, identifiant, mot_de_pass
     assert connecte(at) is None and compter(lire, "comptes", role="client") == 0
 
 
-def test_double_clic_sur_l_inscription(lire, monkeypatch):  # noqa: F811
+def test_double_clic_sur_l_inscription(lire):  # noqa: F811
     """Streamlit relance la page : le compte à peine créé n'est pas annoncé « déjà pris »."""
     at = ouvrir(INSCRIPTION)
-    vraie, appels = ui.ouvrir_session, []
+    etat = at.session_state["inscription"]
 
-    def interrompue(compte, *args):
-        appels.append(compte)
-        if len(appels) == 1:
-            return None  # la page est coupée avant d'ouvrir la session
-        return vraie(compte, *args)
+    class PremierClic:
+        """Il termine pendant que le deuxième attend son tour."""
 
-    monkeypatch.setattr(ui, "ouvrir_session", interrompue)
+        def __enter__(self):
+            orch = ui.orchestrateur()
+            etat.compte, etat.identifiant = orch.inscrire("Salma", SECRET), "Salma"
+            etat.code = orch.creer_code(etat.compte, SECRET)
+
+        def __exit__(self, *erreur):
+            return None
+
+    etat.verrou = PremierClic()
     remplir(at, "Salma", SECRET, "Créer mon compte")
-    remplir(at, "Salma", SECRET, "Créer mon compte")
-    assert not at.error and connecte(at) == appels[0].id
+    assert not at.error and etat.code in composant(at, "code")
+    cliquer(at, "J'ai noté mon code")
+    assert connecte(at) == etat.compte.id
     assert compter(lire, "comptes", role="client") == 1
 
 

@@ -1,5 +1,6 @@
-"""Page Inscription : créer un compte client, avec un pseudonyme et un mot de passe."""
+"""Page Inscription : créer un compte client, puis noter son code de secours."""
 
+import sqlite3
 from datetime import date
 from threading import Lock
 from types import SimpleNamespace
@@ -11,23 +12,53 @@ from agents.payment import calculer_echeances
 from core import comptes, config, decor, ui
 from core.comptes import SaisieRefusee
 from core.equipe import EQUIPE
-from core.schemas import Agent, Compte, ModePaiement
+from core.schemas import Agent, ModePaiement
 
 FORMATION = config.CATALOGUE["AGT-301"]
 MESSAGE = "Ma carte est le 4242 4242 4242 4242, je paie en 3 fois."  # numéro de test connu
 
 
-def inscrire(identifiant: str, mot_de_passe: str) -> Compte:
-    """Crée le compte une seule fois, même avec un double clic.
+def inscrire(identifiant: str, mot_de_passe: str) -> None:
+    """Crée le compte et son code une seule fois, même avec un double clic.
 
     Streamlit relance la page sans attendre le premier clic. Sans ce verrou, le deuxième
     annoncerait « déjà pris » pour un compte que la personne vient de créer.
     """
     with inscription.verrou:
         if inscription.compte is None or inscription.identifiant != identifiant:
-            inscription.compte = ui.orchestrateur().inscrire(identifiant, mot_de_passe)
+            orchestrateur = ui.orchestrateur()
+            inscription.compte = orchestrateur.inscrire(identifiant, mot_de_passe)
             inscription.identifiant = identifiant
-        return inscription.compte
+            try:
+                inscription.code = orchestrateur.creer_code(inscription.compte, mot_de_passe)
+            except sqlite3.Error:
+                pass  # le compte existe : le code se crée aussi sur « Mon compte »
+
+
+def formulaire() -> None:
+    with st.form("inscription_client", border=False):
+        identifiant = st.text_input("Pseudonyme", autocomplete="username")
+        erreur_identifiant = st.empty()
+        with st.container(key="regle_nom"):
+            st.caption("De 3 à 20 caractères : lettres, chiffres et tirets. Ni votre vrai nom, ni votre e-mail.")
+        mot_de_passe = st.text_input("Mot de passe", type="password", autocomplete="new-password")
+        erreur_mot_de_passe = st.empty()
+        with st.container(key="regle_secret"):
+            st.caption(
+                f"{config.MOT_DE_PASSE_MIN} caractères au minimum. N'utilisez pas le mot de"
+                " passe d'un autre site."
+            )
+        envoye = st.form_submit_button("Créer mon compte", type="primary", width="stretch")
+    if envoye:
+        try:
+            inscrire(identifiant, mot_de_passe)
+        except SaisieRefusee as refus:
+            place = {"identifiant": erreur_identifiant, "mot_de_passe": erreur_mot_de_passe}
+            place[refus.champ].error(str(refus))
+        else:
+            if inscription.code is None:
+                ui.ouvrir_session(inscription.compte)
+            st.rerun()
 
 
 @st.cache_data(show_spinner=False)
@@ -73,7 +104,7 @@ ui.ouvrir_page("Créer un compte")
 if ouvert := ui.compte_ouvert():
     st.switch_page(ui.ARRIVEES[ouvert.role])
 inscription = st.session_state.setdefault(
-    "inscription", SimpleNamespace(verrou=Lock(), identifiant=None, compte=None)
+    "inscription", SimpleNamespace(verrou=Lock(), identifiant=None, compte=None, code=None)
 )
 cartes = ce_que_la_base_garde()
 
@@ -86,31 +117,15 @@ with st.container(key="ecran_compte"):
         regles={"pseudonyme": comptes.PSEUDONYME.pattern, "minimum": config.MOT_DE_PASSE_MIN},
     )
     with st.container(key="panneau_inscription"):
-        with st.form("inscription_client", border=False):
-            identifiant = st.text_input("Pseudonyme", autocomplete="username")
-            erreur_identifiant = st.empty()
-            with st.container(key="regle_nom"):
-                st.caption("De 3 à 20 caractères : lettres, chiffres et tirets. Ni votre vrai nom, ni votre e-mail.")
-            mot_de_passe = st.text_input(
-                "Mot de passe", type="password", autocomplete="new-password"
-            )
-            erreur_mot_de_passe = st.empty()
-            with st.container(key="regle_secret"):
-                st.caption(
-                    f"{config.MOT_DE_PASSE_MIN} caractères au minimum. N'utilisez pas le mot de"
-                    " passe d'un autre site."
-                )
-            envoye = st.form_submit_button("Créer mon compte", type="primary", width="stretch")
-        if envoye:
-            try:
-                compte = inscrire(identifiant, mot_de_passe)
-            except SaisieRefusee as refus:
-                place = {"identifiant": erreur_identifiant, "mot_de_passe": erreur_mot_de_passe}
-                place[refus.champ].error(str(refus))
-            else:
-                ui.ouvrir_session(compte)
-    with st.container(key="autres_choix", horizontal=True, vertical_alignment="center"):
-        st.page_link(ui.CONNEXION, label="J'ai déjà un compte", icon=":material/login:")
+        if inscription.code is None:
+            formulaire()
+        else:
+            st.subheader("Votre compte est créé", anchor=False)
+            if ui.montrer_le_code(inscription.code):
+                ui.ouvrir_session(inscription.compte)
+    if inscription.code is None:
+        with st.container(key="autres_choix", horizontal=True, vertical_alignment="center"):
+            st.page_link(ui.CONNEXION, label="J'ai déjà un compte", icon=":material/login:")
 
 decor.pile(
     "Ce que la base\ngarde de vous.",
