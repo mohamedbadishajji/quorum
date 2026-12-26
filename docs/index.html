@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quorum: watch the demo</title>
+<meta name="description" content="Six AI agents run a sale. None of them decides alone. Watch the 77-second demo of Quorum, a hackathon prototype.">
+<meta name="theme-color" content="#f1f5f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1a17" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Quorum: six AI agents, one sale, a human in control">
+<meta property="og:description" content="Watch the 77-second demo of Quorum, a hackathon prototype.">
+<meta property="og:url" content="https://mohamedbadishajji.github.io/quorum/">
+<meta property="og:image" content="https://mohamedbadishajji.github.io/quorum/media/affiche.jpg">
+<meta property="og:image:width" content="1920">
+<meta property="og:image:height" content="1080">
+<meta property="og:image:alt" content="The name Quorum above seven small spheres, one for each agent and one for the human">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e8853a'/%3E%3Ccircle cx='16' cy='13' r='4' fill='%233b1d06'/%3E%3Cpath d='M14 15h4l2 9h-8z' fill='%233b1d06'/%3E%3C/svg%3E">
+<link rel="preload" href="page/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Anybody"; src: url("page/anybody.woff2") format("woff2"); font-weight: 100 900; font-stretch: 50% 150%; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("page/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --fond: light-dark(#f1f5f3, #0a1a17);
+  --encre: light-dark(#10251f, #e4f0ec);
+  --encre-2: light-dark(#48615a, #a5c0b9);
+  --bord: light-dark(#d3dfda, #24463e);
+  --vert: light-dark(#0b7064, #45cdb7);
+  --orange: light-dark(#a34d0e, #f0a451);
+  --marge: clamp(1rem, 4vw, 3rem);
+  /* La vidéo entière tient dans l'écran, et tout le reste s'aligne sur elle. */
+  --large: min(100vw - 2 * var(--marge), max(42rem, (100svh - 15rem) * 16 / 9), 84rem);
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--fond); color: var(--encre); font: 1.0625rem/1.6 "Instrument Sans", system-ui, sans-serif; }
+header, main, footer { width: var(--large); margin-inline: auto; }
+a { color: var(--vert); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 4px; }
+header { padding-top: clamp(1.5rem, 4svh, 2.75rem); }
+h1, dt { font-family: "Anybody", "Instrument Sans", sans-serif; }
+h1 { font-size: clamp(1.65rem, 1rem + 2.6vw, 3.1rem); font-weight: 800; font-stretch: 112%; line-height: 1.12; letter-spacing: -0.01em; }
+h1 span { display: block; text-wrap: balance; }
+h1 span + span { color: var(--orange); }
+
+.film { position: relative; margin-top: clamp(1.25rem, 3svh, 2rem); aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #e9efec; box-shadow: 0 0 0 1px var(--bord), 0 24px 60px -28px light-dark(rgba(16, 48, 40, 0.45), rgba(0, 0, 0, 0.8)); }
+.film:has(.lire:focus-visible) { outline: 3px solid var(--orange); outline-offset: 4px; }
+video { display: block; width: 100%; height: 100%; }
+.lire { position: absolute; inset: 0; width: 100%; border: 0; background: none; cursor: pointer; font: inherit; color: #ffffff; }
+.lire:focus-visible { outline: none; }
+.lire[hidden] { display: none; }
+.lire > span { position: absolute; left: 5%; bottom: 8%; display: flex; align-items: center; gap: 0.75rem; padding: 0.8rem 1.4rem 0.8rem 1.15rem; border-radius: 99px; background: #0b7064; font-weight: 600; font-size: 1.125rem; line-height: 1.3; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease; }
+.lire svg { width: 1.35rem; height: 1.35rem; fill: currentColor; flex: none; }
+.lire:active > span { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .lire:hover > span { background: #095a50; transform: scale(1.03); } .lire:active > span { transform: scale(0.98); } }
+.note { margin-top: 0.9rem; color: var(--encre-2); font-size: 1rem; }
+
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 1.1rem clamp(1.5rem, 5vw, 4rem); align-items: baseline; margin-top: clamp(3rem, 9vh, 5.5rem); }
+dt { font-size: clamp(1.35rem, 1rem + 1.4vw, 2rem); font-weight: 780; font-stretch: 108%; line-height: 1.2; color: var(--vert); }
+dt.humain { color: var(--orange); }
+dd { max-width: 46rem; font-size: 1.125rem; text-wrap: pretty; }
+.liens { display: flex; flex-wrap: wrap; gap: 0.25rem 2rem; margin-top: clamp(2.25rem, 6vh, 3.5rem); padding: 0; list-style: none; }
+.liens a { display: inline-block; padding: 0.6rem 0; font-weight: 600; }
+footer { margin-top: clamp(1.5rem, 4vh, 2.5rem); padding: 1.5rem 0 3.5rem; border-top: 1px solid var(--bord); color: var(--encre-2); font-size: 1rem; }
+footer p { max-width: 44rem; }
+
+@media (max-width: 40rem) {
+  .film { border-radius: 12px; }
+  .lire > span { left: 4%; bottom: 7%; padding: 0.7rem; }
+  .lire .mot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  dl { grid-template-columns: 1fr; gap: 0.2rem; }
+  dd + dt { margin-top: 1.2rem; }
+  .liens { flex-direction: column; gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .lire > span { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Six AI agents run a sale.</span> <span>None of them decides alone.</span></h1>
+</header>
+<main>
+  <div class="film">
+    <video id="demo" controls playsinline preload="metadata" poster="media/affiche.jpg" width="1920" height="1080" aria-label="Quorum demo, 77 seconds, in English">
+      <source src="media/quorum-demo-en.mp4" type="video/mp4">
+      <track kind="captions" srclang="en" label="English" src="media/quorum-demo-en.en.vtt">
+      <track kind="subtitles" srclang="fr" label="Français" src="media/quorum-demo-en.fr.vtt">
+      <a href="media/quorum-demo-en.mp4">Download the demo</a>
+    </video>
+    <button class="lire" id="lire" type="button" hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.2c0-1 1.1-1.6 2-1.1l12 7.8c.8.5.8 1.7 0 2.2L9 20.9c-.9.5-2-.1-2-1.1z"/></svg><span class="mot">Play the demo</span></span></button>
+  </div>
+  <p class="note">77 seconds, with sound. Captions in English and French.</p>
+
+  <dl>
+    <dt>AI proposes.</dt>
+    <dd>It talks to the customer, spots the objection and drafts a better sales script.</dd>
+    <dt>Code verifies.</dt>
+    <dd>It checks what each agent may do, every price, every payment and every figure.</dd>
+    <dt class="humain">Humans decide.</dt>
+    <dd>An advisor approves sensitive payments. A manager approves new scripts.</dd>
+  </dl>
+
+  <ul class="liens">
+    <li><a href="https://github.com/mohamedbadishajji/quorum">See the code on GitHub</a></li>
+    <li><a href="media/quorum-demo-en.mp4" download>Download the video (34 MB)</a></li>
+    <li><a href="media/quorum-demo.mp4" hreflang="fr">Watch the first version in French</a></li>
+  </ul>
+</main>
+<footer>
+  <p>Quorum is a prototype for the TechX ENIT x ENICarthage 2026–2027 hackathon. Customers, prices and payments are fictional. The app is in French, and the video translates the key lines. The voices are AI-generated.</p>
+</footer>
+<script>
+/* Avant la lecture : l'affiche et un grand bouton. Ensuite : les commandes du navigateur.
+   Sans ce script, la vidéo garde ses commandes normales. */
+const film = document.getElementById("demo"), lire = document.getElementById("lire");
+const repos = () => { film.controls = false; lire.hidden = false; };
+repos();
+lire.addEventListener("click", () => { film.controls = true; film.focus({ preventScroll: true }); film.play(); });
+film.addEventListener("play", () => { film.controls = true; lire.hidden = true; });
+film.addEventListener("ended", () => { if (document.fullscreenElement) document.exitFullscreen(); film.load(); repos(); lire.focus({ preventScroll: true }); });
+</script>
+</body>
+</html>

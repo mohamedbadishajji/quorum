@@ -2,11 +2,11 @@
 
 **Six agents IA mènent une vente, du premier bonjour au paiement. Aucun ne décide seul.**
 
-[![Extraits animés de la démo de Quorum](docs/media/apercu.webp)](docs/media/quorum-demo-en.mp4?raw=true)
+[![Extraits animés de la démo de Quorum](docs/media/apercu.webp)](https://mohamedbadishajji.github.io/quorum/)
 
-[**Download the full demo**](docs/media/quorum-demo-en.mp4?raw=true) : en anglais, 77 secondes avec voix et musique, 34 Mo. L'application est en français, la vidéo traduit les textes importants. GitHub ne lit pas les vidéos d'un dépôt dans la page.
+[**Watch the demo**](https://mohamedbadishajji.github.io/quorum/) : en anglais, 77 secondes avec voix et musique, sous-titres en anglais et en français. L'application est en français, la vidéo traduit les textes importants.
 
-Il existe aussi une [première version en français](docs/media/quorum-demo.mp4?raw=true), 34 Mo.
+À télécharger : la [démo en anglais](docs/media/quorum-demo-en.mp4?raw=true) ou la [première version, en français](docs/media/quorum-demo.mp4?raw=true), 34 Mo chacune.
 
 Quorum est un prototype écrit pour le hackathon TechX ENIT x ENICarthage 2026–2027. Tout y est fictif : les clients, les prix et les paiements. Aucun numéro de carte n'est demandé ni gardé.
 
