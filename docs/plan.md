@@ -585,6 +585,7 @@ Annulée par le propriétaire le 26 décembre 2026 et remplacée par trois livra
 
 - [x] `README.md` : but du projet, vente étape par étape, agents, schéma, sécurité, installation, démo, limites. Le reste est dans `docs/details.md`.
 - [x] `docs/media/quorum-demo.mp4` : vidéo de 77 secondes avec voix off et musique, à partir des vrais écrans en mode `enregistre`.
+- [x] `docs/media/quorum-demo-en.mp4` : nouvelle version en anglais, demandée ensuite par le propriétaire. Mêmes écrans, avec des traductions, les agents en 3D et une scène sur la passerelle. C'est la démo principale du README.
 - [x] Dépôt GitHub public.
 
 ### Tâche 15 (bonus) : Voix

@@ -2,9 +2,11 @@
 
 **Six agents IA mènent une vente, du premier bonjour au paiement. Aucun ne décide seul.**
 
-[![Extraits animés de la démo de Quorum](docs/media/apercu.webp)](docs/media/quorum-demo.mp4?raw=true)
+[![Extraits animés de la démo de Quorum](docs/media/apercu.webp)](docs/media/quorum-demo-en.mp4?raw=true)
 
-[**Télécharger la démo complète**](docs/media/quorum-demo.mp4?raw=true) : 77 secondes avec voix et musique, 34 Mo. GitHub ne lit pas les vidéos d'un dépôt dans la page.
+[**Download the full demo**](docs/media/quorum-demo-en.mp4?raw=true) : en anglais, 77 secondes avec voix et musique, 34 Mo. L'application est en français, la vidéo traduit les textes importants. GitHub ne lit pas les vidéos d'un dépôt dans la page.
+
+Il existe aussi une [première version en français](docs/media/quorum-demo.mp4?raw=true), 34 Mo.
 
 Quorum est un prototype écrit pour le hackathon TechX ENIT x ENICarthage 2026–2027. Tout y est fictif : les clients, les prix et les paiements. Aucun numéro de carte n'est demandé ni gardé.
 
@@ -174,5 +176,5 @@ Documents : [détails techniques](docs/details.md), [conception](docs/conception
 ## Crédits
 
 - Projet de [mohamedbadishajji](https://github.com/mohamedbadishajji).
-- Vidéo : les écrans sont ceux de l'application, en mode `enregistre`. La voix est générée par IA avec ElevenLabs. La musique et les bruitages sont calculés par un programme écrit pour ce projet.
+- Vidéos : les écrans sont ceux de l'application, en mode `enregistre`. Les voix sont générées par IA avec ElevenLabs. La musique et les bruitages sont calculés par un programme écrit pour ce projet.
 - Polices : Anybody et Instrument Sans, sous licence SIL OFL ([`static/`](static/)).
