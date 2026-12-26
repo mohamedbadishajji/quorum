@@ -55,7 +55,7 @@ Chaque agent peut lire ses textes à voix haute, avec les voix françaises de l'
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     C([Client]) -->|message| A1[Aegis<br/>filtre les messages]
     A1 -->|bloqué| AL[/Alerte/]
     A1 -->|accepté| O{{Orchestrateur<br/>machine à états}}
