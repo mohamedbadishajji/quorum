@@ -1,4 +1,4 @@
-"""Vrais appels à Gemini et Groq : 5 appels, à lancer avec `pytest -m reel`.
+"""Vrais appels à Gemini et Groq : 6 appels, à lancer avec `pytest -m reel`.
 
 Exclus par défaut, car ils utilisent le quota gratuit et ont besoin d'internet.
 """

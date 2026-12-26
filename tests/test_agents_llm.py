@@ -32,11 +32,11 @@ SCHEMAS = {
 }
 
 
-def repondre(p, *cles):
+def repondre(p, *cles, historique=HISTORIQUE):
     ouvrir = p.pour(Agent.ORCHESTRATEUR).executer
     client_id = ouvrir("creer_client", nom="Client 1", source="demo")
     session_id = ouvrir("creer_conversation", client_id=client_id)
-    return sales.repondre(p.pour(Agent.SALES), session_id, HISTORIQUE, list(cles))
+    return sales.repondre(p.pour(Agent.SALES), session_id, historique, list(cles))
 
 
 # --- Sales : prix ---
@@ -93,6 +93,21 @@ def test_script_actif_dans_le_prompt(conn, p, modeles):
     assert "nouveau script" in systeme and "ancien script" not in systeme
     # Le script change, mais les règles fixes restent toujours, et en premier.
     assert systeme.startswith(charger_prompt("sales"))
+
+
+def test_situation_calculee_par_le_code(conn, p, modeles):
+    """Le modèle se trompe parfois sur ces deux faits : le code les lui donne."""
+    modeles.reponses[QWEN] = json_sales()
+    debut = HISTORIQUE[:1]
+    repondre(p, historique=debut)  # script version 1, sans « 3 fois »
+    with conn:
+        conn.execute("UPDATE scripts_vente SET texte = 'Annoncer le prix et les 3 fois.'")
+    repondre(p, historique=debut)
+    repondre(p, historique=HISTORIQUE)
+    v1, v2, suite = (appel[2].split("# Situation")[1] for appel in modeles.appels)
+    assert "première réponse" in v1 and "ne demande pas d'annoncer" in v1
+    assert "première réponse" in v2 and "demande d'annoncer" in v2
+    assert "déjà présentée" in suite and "première réponse" not in suite
 
 
 def test_catalogue_dans_le_prompt(p, modeles):

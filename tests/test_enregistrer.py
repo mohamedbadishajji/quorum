@@ -23,7 +23,7 @@ def vrais(monkeypatch, tmp_path, conn_seed):
 
     def appeler(modele, systeme, messages, schema):
         if schema["title"] == "ReponseSales":
-            script = systeme.rsplit("# Script de vente", 1)[1]
+            script = systeme.rsplit("# Script de vente", 1)[1].split("# Situation")[0]
             cle = f"client1_{sum(m['role'] == 'user' for m in messages)}"
             cle = "sales/" + ("client3_1" if "3 fois" in script else cle)
         else:

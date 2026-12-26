@@ -54,7 +54,7 @@ DOSSIER_REPONSES = RACINE / "demo" / "reponses"
 
 # (fournisseur, modèle) : principal, puis secours
 MODELES: dict[Agent, list[tuple[str, str]]] = {
-    Agent.SALES: [("groq", "qwen/qwen3.8-27b"), ("gemini", "gemini-3.8-flash")],
+    Agent.SALES: [("groq", "qwen/qwen3.8-27b"), ("gemini", "gemini-3.5-flash-lite")],
     Agent.INTELLIGENCE: [("groq", "openai/gpt-oss-120b"), ("groq", "openai/gpt-oss-20b")],
     Agent.STRATEGY: [("gemini", "gemini-3.8-flash"), ("groq", "qwen/qwen3.8-27b")],
     Agent.SECURITY: [("groq", "meta-llama/llama-prompt-guard-2-86m")],
@@ -62,6 +62,7 @@ MODELES: dict[Agent, list[tuple[str, str]]] = {
 # Le plus faible permis par chaque modèle : le client attend la réponse.
 RAISONNEMENT = {
     "gemini-3.8-flash": "low",
+    "gemini-3.5-flash-lite": "low",
     "qwen/qwen3.8-27b": "none",
     "openai/gpt-oss-120b": "low",
     "openai/gpt-oss-20b": "low",

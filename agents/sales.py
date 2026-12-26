@@ -27,10 +27,25 @@ def repondre(
         charger_prompt("sales"),
         "# Catalogue\n\n" + "\n".join(_presenter(f) for f in catalogue),
         "# Script de vente\n\n" + script["texte"],
+        "# Situation\n\n" + _situation(historique, script["texte"]),
     ))  # fmt: skip
     messages = [{"role": ROLES[m["auteur"]], "content": m["texte"]} for m in historique]
     reponse = generer(Agent.SALES, systeme, messages, ReponseSales, cles)
     return replace(reponse, objet=_annoncer_le_total(reponse.objet, catalogue))
+
+
+def _situation(historique: list[dict], script: str) -> str:
+    """Deux faits que les modèles devinent mal : est-ce la première réponse, et que dit le script ?"""
+    if any(m["auteur"] == "sales" for m in historique):
+        return "Tu t'es déjà présentée au client : ne dis plus bonjour et ne te présente plus."
+    if "3 fois" in script:
+        annonce = "Le script demande d'annoncer le paiement en 3 fois avec le prix : fais-le."
+    else:
+        annonce = (
+            "Le script ne demande pas d'annoncer le paiement en 3 fois. Donne seulement le prix"
+            " total, sauf si le client hésite à cause du prix ou parle de la façon de payer."
+        )
+    return f"C'est ta première réponse : dis bonjour et présente-toi. {annonce}"
 
 
 def _annoncer_le_total(reponse: ReponseSales, catalogue: list[Formation]) -> ReponseSales:

@@ -69,10 +69,10 @@ def test_principal_utilise_en_premier(modeles):
 
 
 def test_sales_utilise_qwen_puis_gemini(modeles):
-    """Choix du propriétaire, le 26 décembre 2026 : Gemini est limité à 20 requêtes par jour."""
+    """Choix du propriétaire, le 26 décembre 2026 : le client attend, le secours doit être rapide."""
     modeles.reponses = {"groq": ErreurLLM("quota"), "gemini": '{"texte": "ok"}'}
     assert demander(agent=Agent.SALES).source == "secours"
-    assert [appel[1] for appel in modeles.appels] == ["qwen/qwen3.8-27b", "gemini-3.8-flash"]
+    assert [appel[1] for appel in modeles.appels] == ["qwen/qwen3.8-27b", "gemini-3.5-flash-lite"]
 
 
 def test_secours_si_principal_echoue(modeles):
